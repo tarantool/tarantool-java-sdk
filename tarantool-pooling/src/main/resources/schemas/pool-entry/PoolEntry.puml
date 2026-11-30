@@ -1,0 +1,43 @@
+  @startuml
+
+  [*] --> INIT
+
+  state INIT
+  state CONNECTING : entry / connect -> authorize|ping -> awaitReady
+  state POLICY_STARTING : entry / policy.start(view)
+  state ACTIVE : the policy drives the availability
+  state POLICY_STOPPING : entry / policy.stop(view, cause)\nControl events only remember the outcome
+  state POLICY_RESTARTING : entry / schedule restartBackoff timer
+  state CLOSING : entry / state = CONNECTION_LOST, client.close()
+  state CLOSED <<final>> : entry / complete futures, emit onConnectionClosed, onFinished(outcome)
+
+  INIT --> CONNECTING : CONNECT_EVT
+  INIT --> CLOSED : CLIENT_CLOSE_EVT
+
+  CONNECTING --> POLICY_STARTING : CONNECTED_EVT / complete connect future
+  CONNECTING --> CLOSING : CONNECT_ERROR_EVT |\nREMOTE_CLOSE_EVT |\nRECONNECT_EVT |\nCLIENT_CLOSE_EVT \n/ outcome
+
+  POLICY_STARTING --> ACTIVE : POLICY_STARTED_EVT
+  POLICY_STARTING --> POLICY_STOPPING : POLICY_START_ERROR_EVT\n/ remember policyError
+  POLICY_STARTING --> POLICY_STOPPING : REMOTE_CLOSE_EVT |\nRECONNECT_EVT |\nCLIENT_CLOSE_EVT\n/ outcome
+
+  ACTIVE --> POLICY_STOPPING : REMOTE_CLOSE_EVT |\nRECONNECT_EVT |\nCLIENT_CLOSE_EVT\n/ outcome
+
+  POLICY_STOPPING --> POLICY_RESTARTING : POLICY_STOPPED_EVT\n[no outcome]
+  POLICY_STOPPING --> CLOSING : POLICY_STOPPED_EVT\n[outcome is set]
+  POLICY_STOPPING --> POLICY_STOPPING : REMOTE_CLOSE_EVT |\nRECONNECT_EVT |\nCLIENT_CLOSE_EVT\n/ remember outcome
+
+  POLICY_RESTARTING --> POLICY_STARTING : BACKOFF_ELAPSED_EVT
+  POLICY_RESTARTING --> CLOSING : REMOTE_CLOSE_EVT |\nRECONNECT_EVT |\nCLIENT_CLOSE_EVT\n/ cancel backoff, outcome
+
+  CLOSING --> CLOSED : CLOSED_EVT
+  CLOSING --> CLOSING : CLIENT_CLOSE_EVT / link close future
+
+  CLOSED --> CLOSED : CLIENT_CLOSE_EVT / link close future\nConnectEvent / fail connect future
+  CLOSED --> [*]
+
+  note left of CLOSED
+    outcome = closed()  -> PoolEntry does not reconnect
+    outcome = failed(c) -> PoolEntry reconnects after reconnectAfter
+  end note
+  @enduml

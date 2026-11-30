@@ -141,8 +141,9 @@ abstract class EntryEvent implements Event {
    * <p><b>Sent by:</b> {@code PolicyStartingState}, when the stage returned by the policy completes
    * normally.
    *
-   * <p><b>Handled by:</b> {@code PolicyStartingState}: moves to {@code ACTIVE}. Other states ignore
-   * it. This is also the case when a close request has arrived while the policy was starting.
+   * <p><b>Handled by:</b> {@code PolicyStartingState}: moves to {@code RUNNING}. Other states
+   * ignore it. This is also the case when a close request has arrived while the policy was
+   * starting.
    *
    * <p>It has no payload, so a single shared instance is used.
    */
@@ -251,11 +252,13 @@ abstract class EntryEvent implements Event {
    * pool entry owner. Those start the closing, this one reports that the session has
    * <i>finished</i> closing.
    *
-   * <p><b>Sent by:</b> {@code ClosingState}, when {@code client.close()} has been called.
+   * <p><b>Sent by:</b> {@code ClosingState}, after the attempt to close the client. It is sent even
+   * if hiding the connection or closing the client has failed (the failure is logged), so the
+   * session always reaches {@code CLOSED}.
    *
    * <p><b>Handled by:</b> {@code ClosingState}: moves to the terminal {@code CLOSED} state, which
-   * completes the futures, emits {@code onConnectionClosed} and notifies the owner about the
-   * outcome. Other states ignore it.
+   * emits {@code onConnectionClosed} (a failure of the listener is logged and ignored), completes
+   * the futures and notifies the owner about the outcome. Other states ignore it.
    *
    * <p>It has no payload, so a single shared instance is used.
    */
