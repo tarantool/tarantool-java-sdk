@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import io.tarantool.core.IProtoClient;
 import io.tarantool.pool.HeartbeatEvent;
@@ -55,6 +56,12 @@ public final class RecordingPoolEntryView implements PoolEntryView {
   private final AtomicInteger clientCalls = new AtomicInteger();
   private final AtomicInteger nullStateChanges = new AtomicInteger();
   private final AtomicInteger nullEmitCalls = new AtomicInteger();
+  private final AtomicInteger emitCalls = new AtomicInteger();
+  private volatile Predicate<PoolEntryState> changeStateFailFilter = s -> false;
+  private volatile RuntimeException changeStateFailure;
+  private volatile int emitFailureCall = -1;
+  private volatile RuntimeException emitFailure;
+  private volatile RuntimeException clientFailure;
   private volatile PoolEntryState state = CLOSED_STATE;
 
   private RecordingPoolEntryView(Metadata metadata, IProtoClient client) {
@@ -73,19 +80,43 @@ public final class RecordingPoolEntryView implements PoolEntryView {
    */
   public static RecordingPoolEntryView create(
       String tag, int index, AvailabilityPolicy policy, IProtoClient client) {
-    return new RecordingPoolEntryView(newMetadata(tag, index, policy), client);
+    return new RecordingPoolEntryView(newMetadata(tag, index, policy, null, null), client);
   }
 
-  private static Metadata newMetadata(String tag, int index, AvailabilityPolicy policy) {
-    final InstanceConnectionGroup group =
+  /**
+   * Creates a view for a connection of a group that requires authorization.
+   *
+   * @param tag the tag of the connection group
+   * @param index the index of the connection within the group
+   * @param policy the policy under test, exposed through the group settings
+   * @param client the client of the connection
+   * @param user the user of the group
+   * @param password the password of the group
+   * @return the view instance
+   */
+  public static RecordingPoolEntryView createWithCredentials(
+      String tag,
+      int index,
+      AvailabilityPolicy policy,
+      IProtoClient client,
+      String user,
+      String password) {
+    return new RecordingPoolEntryView(newMetadata(tag, index, policy, user, password), client);
+  }
+
+  private static Metadata newMetadata(
+      String tag, int index, AvailabilityPolicy policy, String user, String password) {
+    final InstanceConnectionGroup.Builder builder =
         InstanceConnectionGroup.builder()
             .withHost(InstanceConnectionGroup.DEFAULT_HOST)
             .withPort(InstanceConnectionGroup.DEFAULT_PORT)
             .withSize(1)
             .withTag(tag)
-            .withAvailabilityPolicy(policy)
-            .build();
-    return new Metadata(group, index) {};
+            .withAvailabilityPolicy(policy);
+    if (user != null) {
+      builder.withUser(user).withPassword(password);
+    }
+    return new Metadata(builder.build(), index) {};
   }
 
   @Override
@@ -94,9 +125,53 @@ public final class RecordingPoolEntryView implements PoolEntryView {
       this.nullStateChanges.incrementAndGet();
       throw new NullPointerException("The connection state must not be null");
     }
+    final RuntimeException failure = this.changeStateFailure;
+    if (failure != null && this.changeStateFailFilter.test(newState)) {
+      throw failure;
+    }
     this.stateChanges.add(newState);
     this.calls.add("changeState:" + newState.name());
     this.state = newState;
+  }
+
+  /**
+   * Makes {@link #changeState(PoolEntryState)} throw for the states accepted by the filter. The
+   * failed call is not recorded. It lets the test check how a caller survives a failing view.
+   *
+   * @param filter selects the states that fail
+   * @param failure the exception to throw
+   * @return this view
+   */
+  public RecordingPoolEntryView failChangeStateWhen(
+      Predicate<PoolEntryState> filter, RuntimeException failure) {
+    this.changeStateFailFilter = filter;
+    this.changeStateFailure = failure;
+    return this;
+  }
+
+  /**
+   * Makes the {@link #emit(Consumer)} call with the given number throw. The failed call is not
+   * recorded.
+   *
+   * @param call the number of the call, starting from 1
+   * @param failure the exception to throw
+   * @return this view
+   */
+  public RecordingPoolEntryView failEmitOnCall(int call, RuntimeException failure) {
+    this.emitFailureCall = call;
+    this.emitFailure = failure;
+    return this;
+  }
+
+  /**
+   * Makes {@link #client()} always throw.
+   *
+   * @param failure the exception to throw
+   * @return this view
+   */
+  public RecordingPoolEntryView failClient(RuntimeException failure) {
+    this.clientFailure = failure;
+    return this;
   }
 
   @Override
@@ -119,6 +194,10 @@ public final class RecordingPoolEntryView implements PoolEntryView {
 
   @Override
   public IProtoClient client() {
+    final RuntimeException failure = this.clientFailure;
+    if (failure != null) {
+      throw failure;
+    }
     this.clientCalls.incrementAndGet();
     this.calls.add("client");
     return this.client;
@@ -135,6 +214,11 @@ public final class RecordingPoolEntryView implements PoolEntryView {
     if (action == null) {
       this.nullEmitCalls.incrementAndGet();
       throw new NullPointerException("The action must not be null");
+    }
+    final int call = this.emitCalls.incrementAndGet();
+    final RuntimeException failure = this.emitFailure;
+    if (failure != null && call == this.emitFailureCall) {
+      throw failure;
     }
     this.calls.add("emit");
     action.accept(this.listener);
