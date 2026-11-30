@@ -6,6 +6,7 @@
 package io.tarantool.pool.support;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -22,6 +23,7 @@ import io.tarantool.core.IProtoClient;
 import io.tarantool.core.protocol.IProtoRawResponse;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.requests.IProtoAuth.AuthType;
 import io.tarantool.core.protocol.requests.IProtoConstant;
 
 /**
@@ -35,6 +37,11 @@ import io.tarantool.core.protocol.requests.IProtoConstant;
  * <p>The answers are taken from the queue in the order of their scripting. When the queue is empty,
  * the default answer is used: a successful ping for {@link #create()}, a failed ping for {@link
  * #failing(Throwable)}.
+ *
+ * <p>The stub also scripts the steps a pool entry makes to connect the client: {@code connect},
+ * {@code authorize}, {@code awaitConnectionReady} and {@code close}. Every such step succeeds
+ * immediately by default. The first check of a connection without a user is a ping, so it is
+ * scripted with the ping answers.
  */
 public final class StubClient {
 
@@ -42,7 +49,18 @@ public final class StubClient {
   private final Queue<Supplier<CompletableFuture<IProtoResponse>>> outcomes =
       new ConcurrentLinkedQueue<>();
   private final AtomicInteger pingCount = new AtomicInteger();
+  private final AtomicInteger connectCalls = new AtomicInteger();
+  private final AtomicInteger authorizeCalls = new AtomicInteger();
+  private final AtomicInteger readyCalls = new AtomicInteger();
+  private final AtomicInteger closeCalls = new AtomicInteger();
   private volatile Supplier<CompletableFuture<IProtoResponse>> defaultOutcome;
+  private volatile Supplier<CompletableFuture<Void>> connectOutcome = StubClient::done;
+  private volatile Supplier<CompletableFuture<IProtoResponse>> authorizeOutcome =
+      StubClient::okResponse;
+  private volatile Supplier<CompletableFuture<Void>> readyOutcome = StubClient::done;
+  private volatile Exception closeFailure;
+  private volatile String lastUser;
+  private volatile String lastPassword;
 
   private StubClient() {
     this.client = Mockito.mock(IProtoClient.class);
@@ -50,6 +68,45 @@ public final class StubClient {
     Mockito.when(this.client.ping(Mockito.any(IProtoRequestOpts.class)))
         .thenAnswer(invocation -> nextOutcome());
     Mockito.when(this.client.ping()).thenAnswer(invocation -> nextOutcome());
+    Mockito.when(
+            this.client.connect(
+                Mockito.any(InetSocketAddress.class), Mockito.anyLong(), Mockito.anyBoolean()))
+        .thenAnswer(
+            invocation -> {
+              this.connectCalls.incrementAndGet();
+              return this.connectOutcome.get();
+            });
+    Mockito.when(
+            this.client.authorize(Mockito.anyString(), Mockito.any(), Mockito.any(AuthType.class)))
+        .thenAnswer(
+            invocation -> {
+              this.authorizeCalls.incrementAndGet();
+              final Object[] args = invocation.getArguments();
+              this.lastUser = (String) args[0];
+              this.lastPassword = (String) args[1];
+              return this.authorizeOutcome.get();
+            });
+    Mockito.when(this.client.awaitConnectionReady())
+        .thenAnswer(
+            invocation -> {
+              this.readyCalls.incrementAndGet();
+              return this.readyOutcome.get();
+            });
+    try {
+      Mockito.doAnswer(
+              invocation -> {
+                this.closeCalls.incrementAndGet();
+                final Exception failure = this.closeFailure;
+                if (failure != null) {
+                  throw failure;
+                }
+                return null;
+              })
+          .when(this.client)
+          .close();
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   /**
@@ -160,6 +217,151 @@ public final class StubClient {
   public StubClient nextPingReturnsFuture(CompletableFuture<IProtoResponse> future) {
     this.outcomes.add(() -> future);
     return this;
+  }
+
+  /**
+   * Makes {@code connect} fail with the given cause.
+   *
+   * @param cause the cause of the failure
+   * @return this stub instance
+   */
+  public StubClient connectFails(Throwable cause) {
+    this.connectOutcome = () -> failed(cause);
+    return this;
+  }
+
+  /**
+   * Makes {@code connect} throw synchronously, without returning a future.
+   *
+   * @param exception the exception to throw
+   * @return this stub instance
+   */
+  public StubClient connectThrows(RuntimeException exception) {
+    this.connectOutcome =
+        () -> {
+          throw exception;
+        };
+    return this;
+  }
+
+  /**
+   * Makes {@code connect} return the given future: the test completes it at a chosen moment.
+   *
+   * @param future the future to return
+   * @return this stub instance
+   */
+  public StubClient connectReturns(CompletableFuture<Void> future) {
+    this.connectOutcome = () -> future;
+    return this;
+  }
+
+  /**
+   * Makes {@code connect} run the given supplier inside the call and return its future. The test
+   * may use it to send an event to a machine from the middle of a transition.
+   *
+   * @param answer the supplier of the future
+   * @return this stub instance
+   */
+  public StubClient connectAnswers(Supplier<CompletableFuture<Void>> answer) {
+    this.connectOutcome = answer;
+    return this;
+  }
+
+  /**
+   * Makes {@code authorize} fail with the given cause.
+   *
+   * @param cause the cause of the failure
+   * @return this stub instance
+   */
+  public StubClient authorizeFails(Throwable cause) {
+    this.authorizeOutcome = () -> failed(cause);
+    return this;
+  }
+
+  /**
+   * Makes {@code awaitConnectionReady} fail with the given cause.
+   *
+   * @param cause the cause of the failure
+   * @return this stub instance
+   */
+  public StubClient readyFails(Throwable cause) {
+    this.readyOutcome = () -> failed(cause);
+    return this;
+  }
+
+  /**
+   * Makes {@code close} throw the given exception. The call is still counted.
+   *
+   * @param exception the exception to throw
+   * @return this stub instance
+   */
+  public StubClient closeThrows(Exception exception) {
+    this.closeFailure = exception;
+    return this;
+  }
+
+  /**
+   * Returns the count of the {@code connect} calls.
+   *
+   * @return the count of the calls
+   */
+  public int connectCalls() {
+    return this.connectCalls.get();
+  }
+
+  /**
+   * Returns the count of the {@code authorize} calls.
+   *
+   * @return the count of the calls
+   */
+  public int authorizeCalls() {
+    return this.authorizeCalls.get();
+  }
+
+  /**
+   * Returns the count of the {@code awaitConnectionReady} calls.
+   *
+   * @return the count of the calls
+   */
+  public int readyCalls() {
+    return this.readyCalls.get();
+  }
+
+  /**
+   * Returns the count of the {@code close} calls.
+   *
+   * @return the count of the calls
+   */
+  public int closeCalls() {
+    return this.closeCalls.get();
+  }
+
+  /**
+   * Returns the user passed to the last {@code authorize} call.
+   *
+   * @return the user or {@code null} if there was no call
+   */
+  public String lastUser() {
+    return this.lastUser;
+  }
+
+  /**
+   * Returns the password passed to the last {@code authorize} call.
+   *
+   * @return the password or {@code null} if there was no call
+   */
+  public String lastPassword() {
+    return this.lastPassword;
+  }
+
+  private static CompletableFuture<Void> done() {
+    return CompletableFuture.completedFuture(null);
+  }
+
+  private static <T> CompletableFuture<T> failed(Throwable cause) {
+    final CompletableFuture<T> failed = new CompletableFuture<>();
+    failed.completeExceptionally(cause);
+    return failed;
   }
 
   /**
