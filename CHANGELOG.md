@@ -10,6 +10,9 @@
 - `TarantoolCrudClientBuilder.withGroups(...)`, `TarantoolCrudClientBuilder.getGroups()` are
   deprecated now. Use `TarantoolCrudClientBuilder.withConnectionGroups(...)`,
   `TarantoolCrudClientBuilder.getConnectionGroups()` instead.
+- `TarantoolDataGridClientBuilder.withGroups(...)`, `TarantoolDataGridClientBuilder.getGroups()` are
+  deprecated now. Use `TarantoolDataGridClientBuilder.withConnectionGroups(...)`,
+  `TarantoolDataGridClientBuilder.getConnectionGroups()` instead.
 
 ### Bug fixes
 
