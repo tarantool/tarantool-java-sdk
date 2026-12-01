@@ -66,7 +66,7 @@ public class TarantoolBoxClientBuilder {
    *
    * @see InstanceConnectionGroup
    */
-  private List<InstanceConnectionGroup> groups;
+  private List<InstanceConnectionGroup> connectionGroups;
 
   /**
    * Number of threads provided by netty to serve connections.
@@ -209,12 +209,23 @@ public class TarantoolBoxClientBuilder {
   }
 
   /**
-   * Getter for {@link #groups}.
+   * Getter for {@link #connectionGroups}.
+   *
+   * @return {@link List}.
+   * @deprecated use {@link #getConnectionGroups()} instead.
+   */
+  @Deprecated
+  public List<InstanceConnectionGroup> getGroups() {
+    return getConnectionGroups();
+  }
+
+  /**
+   * Getter for {@link #connectionGroups}.
    *
    * @return {@link List}.
    */
-  public List<InstanceConnectionGroup> getGroups() {
-    return groups;
+  public List<InstanceConnectionGroup> getConnectionGroups() {
+    return connectionGroups;
   }
 
   /**
@@ -335,9 +346,9 @@ public class TarantoolBoxClientBuilder {
   }
 
   /**
-   * Sets the {@link #groups} parameter when constructing an instance of a builder class. The
-   * following example creates a {@link TarantoolBoxClientImpl} object with a specified {@link
-   * #groups} parameter:
+   * Sets the {@link #connectionGroups} parameter when constructing an instance of a builder class.
+   * The following example creates a {@link TarantoolBoxClientImpl} object with a specified {@link
+   * #connectionGroups} parameter:
    *
    * <blockquote>
    *
@@ -359,11 +370,46 @@ public class TarantoolBoxClientBuilder {
    *
    * </blockquote>
    *
-   * @param groups see {@link #groups} field.
+   * @param connectionGroups see {@link #connectionGroups} field.
+   * @return {@link TarantoolBoxClientBuilder} object.
+   * @deprecated use {@link #withConnectionGroups(List)} instead.
+   */
+  @Deprecated
+  public TarantoolBoxClientBuilder withGroups(List<InstanceConnectionGroup> connectionGroups) {
+    return withConnectionGroups(connectionGroups);
+  }
+
+  /**
+   * Sets the {@link #connectionGroups} parameter when constructing an instance of a builder class.
+   * The following example creates a {@link TarantoolBoxClientImpl} object with a specified {@link
+   * #connectionGroups} parameter:
+   *
+   * <blockquote>
+   *
+   * <pre>{@code
+   * InstanceConnectionGroup group = InstanceConnectionGroup.builder()
+   *                                                        .withHost("hostName")
+   *                                                        .withPort(port)
+   *                                                        .withSize(connectionCount)
+   *                                                        .withTag("tagName")
+   *                                                        .withUser("userName")
+   *                                                        .withPassword("password")
+   *                                                        .build();
+   *
+   * TarantoolBoxClient boxClient = TarantoolFactory.box()
+   *                                                .withConnectionGroups(Collections.singletonList(group))
+   *                                                .build();
+   *
+   * }</pre>
+   *
+   * </blockquote>
+   *
+   * @param connectionGroups see {@link #connectionGroups} field.
    * @return {@link TarantoolBoxClientBuilder} object.
    */
-  public TarantoolBoxClientBuilder withGroups(List<InstanceConnectionGroup> groups) {
-    this.groups = groups;
+  public TarantoolBoxClientBuilder withConnectionGroups(
+      List<InstanceConnectionGroup> connectionGroups) {
+    this.connectionGroups = connectionGroups;
     return this;
   }
 
@@ -841,8 +887,8 @@ public class TarantoolBoxClientBuilder {
    * @throws Exception exception
    */
   public TarantoolBoxClient build() throws Exception {
-    if (groups == null) {
-      groups =
+    if (connectionGroups == null) {
+      connectionGroups =
           Collections.singletonList(
               InstanceConnectionGroup.builder()
                   .withHost(host)
@@ -860,7 +906,7 @@ public class TarantoolBoxClientBuilder {
             : timerResource;
 
     return new TarantoolBoxClientImpl(
-        groups,
+        connectionGroups,
         options,
         nThreads,
         actualTimerResource,
