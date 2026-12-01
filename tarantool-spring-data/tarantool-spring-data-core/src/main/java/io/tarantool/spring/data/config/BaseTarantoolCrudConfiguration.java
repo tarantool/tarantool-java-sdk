@@ -40,7 +40,7 @@ public class BaseTarantoolCrudConfiguration
             .withPort(properties.getPort())
             .withEventLoopThreadsCount(properties.getEventLoopThreadsCount())
             .withUser(properties.getUserName())
-            .withGroups(properties.getInstanceConnectionGroups())
+            .withConnectionGroups(properties.getInstanceConnectionGroups())
             .withHeartbeat(properties.getHeartbeatOpts());
 
     if (!properties.isGracefulShutdownEnabled()) {

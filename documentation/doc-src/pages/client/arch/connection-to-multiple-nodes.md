@@ -92,7 +92,7 @@ final InstanceConnectionGroup secondRouterConnectionGroup = InstanceConnectionGr
 final List<InstanceConnectionGroup> connectionGroupsList = Arrays.asList(firstRouterConnectionGroup,
     secondRouterConnectionGroup); // (1)!
 
-final TarantoolCrudClient crudClient = crudClientBuilder.withGroups(connectionGroupsList)
+final TarantoolCrudClient crudClient = crudClientBuilder.withConnectionGroups(connectionGroupsList)
     .build(); // (2)!
 ```  
 
@@ -166,7 +166,7 @@ final List<InstanceConnectionGroup> connectionGroupsList = Arrays.asList(
     firstReplicaConnectionGroup,
     secondReplicaConnectionGroup);
 
-final TarantoolBoxClient boxClient = boxClientBuilder.withGroups(connectionGroupsList)
+final TarantoolBoxClient boxClient = boxClientBuilder.withConnectionGroups(connectionGroupsList)
     .build();
 ```
 

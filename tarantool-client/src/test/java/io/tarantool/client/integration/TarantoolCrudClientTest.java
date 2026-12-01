@@ -197,11 +197,11 @@ public class TarantoolCrudClientTest extends BaseTest {
             .withPassword(SECRET_CLUSTER_COOKIE)
             .build();
 
-    clientWithoutHeartbeats = TarantoolFactory.crud().withGroups(routers).build();
+    clientWithoutHeartbeats = TarantoolFactory.crud().withConnectionGroups(routers).build();
 
     clientWithCrudHeartbeats =
         TarantoolFactory.crud()
-            .withGroups(routers)
+            .withConnectionGroups(routers)
             .withHeartbeat(
                 HeartbeatOpts.getDefault()
                     .withPingInterval(PING_INTERVAL)

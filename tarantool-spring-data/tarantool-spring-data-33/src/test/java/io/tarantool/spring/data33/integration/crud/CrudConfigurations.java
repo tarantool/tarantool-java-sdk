@@ -66,7 +66,8 @@ abstract class CrudConfigurations extends BaseIntegrationTest {
 
     @Bean
     TarantoolCrudClientBuilder crudClientBuilder() {
-      return TarantoolFactory.crud().withGroups(Collections.singletonList(groupFromJavaConfig));
+      return TarantoolFactory.crud()
+          .withConnectionGroups(Collections.singletonList(groupFromJavaConfig));
     }
   }
 

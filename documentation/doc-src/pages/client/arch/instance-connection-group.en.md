@@ -110,6 +110,6 @@ Then the group is added to the `TarantoolCrudClientBuilder` or `TarantoolBoxClie
 
 ```java
 final TarantoolCrudClient crudClient = TarantoolFactory.crud()
-    .withGroups(Arrays.asList(connectionGroup))
+    .withConnectionGroups(Arrays.asList(connectionGroup))
     .build();
 ```
