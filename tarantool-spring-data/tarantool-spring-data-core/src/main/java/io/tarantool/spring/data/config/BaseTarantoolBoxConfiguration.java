@@ -41,7 +41,7 @@ public class BaseTarantoolBoxConfiguration
             .withPort(properties.getPort())
             .withEventLoopThreadsCount(properties.getEventLoopThreadsCount())
             .withUser(properties.getUserName())
-            .withGroups(properties.getInstanceConnectionGroups())
+            .withConnectionGroups(properties.getInstanceConnectionGroups())
             .withHeartbeat(properties.getHeartbeatOpts())
             .withFetchSchema(properties.isFetchSchema());
 

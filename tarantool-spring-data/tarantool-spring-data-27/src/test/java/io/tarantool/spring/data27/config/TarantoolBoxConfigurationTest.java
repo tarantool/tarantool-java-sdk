@@ -43,10 +43,12 @@ public class TarantoolBoxConfigurationTest extends GenericTarantoolConfiguration
     final TarantoolBoxClientBuilder boxClientBuilder = tarantoolBoxConfiguration.getClientBuilder();
 
     if (properties.getConnectionGroups() == null) {
-      assertNull(boxClientBuilder.getGroups());
+      assertNull(boxClientBuilder.getConnectionGroups());
     } else {
-      assertEquals(properties.getConnectionGroups().size(), boxClientBuilder.getGroups().size());
-      List<InstanceConnectionGroup> connectionGroupsFromBuilder = boxClientBuilder.getGroups();
+      assertEquals(
+          properties.getConnectionGroups().size(), boxClientBuilder.getConnectionGroups().size());
+      List<InstanceConnectionGroup> connectionGroupsFromBuilder =
+          boxClientBuilder.getConnectionGroups();
       List<InstanceConnectionGroup> connectionGroupsFromProperty =
           properties.getInstanceConnectionGroups();
 

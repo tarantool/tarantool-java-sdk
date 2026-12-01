@@ -114,7 +114,7 @@ public class CustomBenchmarkRunner {
     log.debug("Attempting connect to Tarantool");
 
     return TarantoolFactory.box()
-        .withGroups(
+        .withConnectionGroups(
             Collections.singletonList(
                 InstanceConnectionGroup.builder()
                     .withHost(host)

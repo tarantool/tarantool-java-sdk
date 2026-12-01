@@ -41,7 +41,7 @@ public class TarantoolSingleInstanceConnectionTJSDKExample
             .build();
 
     final TarantoolBoxClientBuilder clientBuilder =
-        TarantoolFactory.box().withGroups(Collections.singletonList(connectionGroup));
+        TarantoolFactory.box().withConnectionGroups(Collections.singletonList(connectionGroup));
 
     try (final TarantoolBoxClient singleNodeClient = clientBuilder.build()) {
 

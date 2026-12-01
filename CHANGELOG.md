@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### API
+
+- `TarantoolBoxClientBuilder.withGroups(...)`, `TarantoolBoxClientBuilder.getGroups()` are
+  deprecated now. Use `TarantoolBoxClientBuilder.withConnectionGroups(...)`,
+  `TarantoolBoxClientBuilder.getConnectionGroups()` instead.
+
 ### Bug fixes
 
 - Fixed an issue where the initial delay was equal to the ping interval, preventing the heartbeat
