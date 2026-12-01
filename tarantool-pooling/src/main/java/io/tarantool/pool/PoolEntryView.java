@@ -16,6 +16,13 @@ import io.tarantool.pool.availability.Metadata;
  *
  * <p>All methods provided by this interface are <b>guaranteed by the library to be non-blocking</b>
  * and are safe to invoke directly from any thread, including internal IO threads.
+ *
+ * <p>A new view is created for every connection session (every connect/reconnect cycle of the
+ * entry). The view passed to {@link io.tarantool.pool.availability.AvailabilityPolicy#initState} is
+ * the view of the first session. The {@link #changeState(PoolEntryState)}, {@link #reconnect()} and
+ * {@link #emit(Consumer)} calls made through a view of a finished session are ignored, so a stale
+ * task of a policy can not affect a newer session. A policy may use the view as a key of its
+ * per-connection data: it is released by {@code stop}.
  */
 public interface PoolEntryView {
 
