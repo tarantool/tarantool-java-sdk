@@ -42,7 +42,16 @@ public interface AvailabilityPolicy {
    * connection object creation.
    *
    * @apiNote Execution of the method for the current view is independent of the execution of this
-   *     method for another view.
+   *     method for another view. The passed view is the view of the first connection session; a new
+   *     view is created for every next session (see {@link PoolEntryView}). The state returned here
+   *     is only the very first state: after a reconnect the connection is hidden from the load
+   *     balancer, and the policy itself must make it available again via {@link
+   *     PoolEntryView#changeState(PoolEntryState)} when it is started for the new session.
+   * @implNote The connection has no state yet, so the implementation <b>must not</b> call {@link
+   *     PoolEntryView#changeState(PoolEntryState)}, {@link PoolEntryView#reconnect()} or {@link
+   *     PoolEntryView#emit(java.util.function.Consumer)} here: such calls fail with {@link
+   *     IllegalStateException}. Return the initial state instead. Reading {@link
+   *     PoolEntryView#metadata()} and {@link PoolEntryView#client()} is allowed.
    * @param view never null.
    */
   PoolEntryState initState(PoolEntryView view);
@@ -56,9 +65,9 @@ public interface AvailabilityPolicy {
    *     Return {@link Duration#ZERO} for an immediate restart. Never null.
    * @implSpec This method can be invoked by the library at any time from any thread. The library
    *     guarantees that this method will be invoked <b>strictly after</b> {@link
-   *     #initState(PoolEntryView)} has been executed for the provided connection view. The
-   *     implementation <b>must be strictly non-blocking, thread-safe, and return the value
-   *     immediately (O(1))</b> without performing heavy computations or network calls.
+   *     #initState(PoolEntryView)} has been executed for the connection that owns the provided
+   *     view. The implementation <b>must be strictly non-blocking, thread-safe, and return the
+   *     value immediately (O(1))</b> without performing heavy computations or network calls.
    * @apiNote Execution of the method for the current view is independent of the execution of this
    *     method for another view.
    */
@@ -78,6 +87,11 @@ public interface AvailabilityPolicy {
    *     the background task must happen asynchronously and complete the stage later. Must be
    *     idempotent. All exceptions (including RuntimeExceptions) thrown synchronously must be
    *     caught and handled internally within the policy or reflected safely via the returned stage.
+   *     The method is called after every successful connect of the connection, including the
+   *     reconnects. The connection is unavailable at this moment (except for the very first
+   *     connect, when it has the state returned by {@link #initState(PoolEntryView)}), so the
+   *     policy <b>must change the state</b> via {@link PoolEntryView#changeState(PoolEntryState)}
+   *     to make the connection available.
    * @apiNote Note that this method will be called concurrently by multiple {@code PoolEntry}
    *     instances if the same policy object is selected for different connections. At least, this
    *     method will be invoked for each connection within a single {@link InstanceConnectionGroup}.
