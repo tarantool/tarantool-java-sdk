@@ -65,7 +65,7 @@ public class TarantoolDataGridClientBuilder {
    *
    * @see InstanceConnectionGroup
    */
-  private List<InstanceConnectionGroup> groups;
+  private List<InstanceConnectionGroup> connectionGroups;
 
   /**
    * Number of threads provided by netty to serve connections.
@@ -203,12 +203,23 @@ public class TarantoolDataGridClientBuilder {
   }
 
   /**
-   * Getter for {@link #groups}.
+   * Getter for {@link #connectionGroups}.
+   *
+   * @return {@link List} of {@link InstanceConnectionGroup}.
+   * @deprecated use {@link #getConnectionGroups()} instead.
+   */
+  @Deprecated
+  public List<InstanceConnectionGroup> getGroups() {
+    return getConnectionGroups();
+  }
+
+  /**
+   * Getter for {@link #connectionGroups}.
    *
    * @return {@link List} of {@link InstanceConnectionGroup}.
    */
-  public List<InstanceConnectionGroup> getGroups() {
-    return groups;
+  public List<InstanceConnectionGroup> getConnectionGroups() {
+    return connectionGroups;
   }
 
   /**
@@ -329,9 +340,9 @@ public class TarantoolDataGridClientBuilder {
   }
 
   /**
-   * Sets the {@link #groups} parameter when constructing an instance of a builder class. The
-   * following example creates a {@link TarantoolDataGridClientImpl} object with a specified {@link
-   * #groups} parameter:
+   * Sets the {@link #connectionGroups} parameter when constructing an instance of a builder class.
+   * The following example creates a {@link TarantoolDataGridClientImpl} object with a specified
+   * {@link #connectionGroups} parameter:
    *
    * <blockquote>
    *
@@ -353,11 +364,46 @@ public class TarantoolDataGridClientBuilder {
    *
    * </blockquote>
    *
-   * @param groups see {@link #groups} field.
+   * @param connectionGroups see {@link #connectionGroups} field.
+   * @return {@link TarantoolDataGridClientBuilder} object.
+   * @deprecated use {@link #withConnectionGroups(List)} instead.
+   */
+  @Deprecated
+  public TarantoolDataGridClientBuilder withGroups(List<InstanceConnectionGroup> connectionGroups) {
+    return withConnectionGroups(connectionGroups);
+  }
+
+  /**
+   * Sets the {@link #connectionGroups} parameter when constructing an instance of a builder class.
+   * The following example creates a {@link TarantoolDataGridClientImpl} object with a specified
+   * {@link #connectionGroups} parameter:
+   *
+   * <blockquote>
+   *
+   * <pre>{@code
+   * InstanceConnectionGroup group = InstanceConnectionGroup.builder()
+   *                                                        .withHost("hostName")
+   *                                                        .withPort(port)
+   *                                                        .withSize(connectionCount)
+   *                                                        .withTag("tagName")
+   *                                                        .withUser("userName")
+   *                                                        .withPassword("password")
+   *                                                        .build();
+   *
+   * TarantoolDataGridClient client = TarantoolFactory.tdg()
+   *                                                  .withConnectionGroups(Collections.singletonList(group))
+   *                                                  .build();
+   *
+   * }</pre>
+   *
+   * </blockquote>
+   *
+   * @param connectionGroups see {@link #connectionGroups} field.
    * @return {@link TarantoolDataGridClientBuilder} object.
    */
-  public TarantoolDataGridClientBuilder withGroups(List<InstanceConnectionGroup> groups) {
-    this.groups = groups;
+  public TarantoolDataGridClientBuilder withConnectionGroups(
+      List<InstanceConnectionGroup> connectionGroups) {
+    this.connectionGroups = connectionGroups;
     return this;
   }
 
@@ -862,8 +908,8 @@ public class TarantoolDataGridClientBuilder {
    * @throws Exception exception
    */
   public TarantoolDataGridClient build() throws Exception {
-    if (groups == null) {
-      groups =
+    if (connectionGroups == null) {
+      connectionGroups =
           Collections.singletonList(
               InstanceConnectionGroup.builder()
                   .withHost(host)
@@ -881,7 +927,7 @@ public class TarantoolDataGridClientBuilder {
             : timerResource;
 
     return new TarantoolDataGridClientImpl(
-        groups,
+        connectionGroups,
         options,
         nThreads,
         actualTimerResource,
