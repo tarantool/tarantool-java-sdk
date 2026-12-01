@@ -7,6 +7,9 @@
 - `TarantoolBoxClientBuilder.withGroups(...)`, `TarantoolBoxClientBuilder.getGroups()` are
   deprecated now. Use `TarantoolBoxClientBuilder.withConnectionGroups(...)`,
   `TarantoolBoxClientBuilder.getConnectionGroups()` instead.
+- `TarantoolCrudClientBuilder.withGroups(...)`, `TarantoolCrudClientBuilder.getGroups()` are
+  deprecated now. Use `TarantoolCrudClientBuilder.withConnectionGroups(...)`,
+  `TarantoolCrudClientBuilder.getConnectionGroups()` instead.
 
 ### Bug fixes
 

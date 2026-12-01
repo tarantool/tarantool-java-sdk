@@ -112,6 +112,6 @@ final InstanceConnectionGroup connectionGroup = InstanceConnectionGroup.builder(
 
 ```java
 final TarantoolCrudClient crudClient = TarantoolFactory.crud()
-    .withGroups(Arrays.asList(connectionGroup))
+    .withConnectionGroups(Arrays.asList(connectionGroup))
     .build();
 ```

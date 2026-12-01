@@ -48,10 +48,12 @@ public class TarantoolCrudConfigurationTest extends GenericTarantoolConfiguratio
         tarantoolCrudConfiguration.getClientBuilder();
 
     if (properties.getConnectionGroups() == null) {
-      assertNull(crudClientBuilder.getGroups());
+      assertNull(crudClientBuilder.getConnectionGroups());
     } else {
-      assertEquals(properties.getConnectionGroups().size(), crudClientBuilder.getGroups().size());
-      List<InstanceConnectionGroup> connectionGroupsFromBuilder = crudClientBuilder.getGroups();
+      assertEquals(
+          properties.getConnectionGroups().size(), crudClientBuilder.getConnectionGroups().size());
+      List<InstanceConnectionGroup> connectionGroupsFromBuilder =
+          crudClientBuilder.getConnectionGroups();
       List<PropertyInstanceConnectionGroup> connectionGroupsFromProperty =
           properties.getConnectionGroups();
       assertNotNull(connectionGroupsFromBuilder);
