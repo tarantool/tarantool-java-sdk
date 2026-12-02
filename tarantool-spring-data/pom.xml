@@ -18,12 +18,6 @@
 
   <modules>
     <module>tarantool-spring-data-core</module>
-    <module>tarantool-spring-data-27</module>
-    <module>tarantool-spring-data-31</module>
-    <module>tarantool-spring-data-32</module>
-    <module>tarantool-spring-data-33</module>
-    <module>tarantool-spring-data-34</module>
-    <module>tarantool-spring-data-35</module>
     <module>tarantool-spring-data-40</module>
   </modules>
 
