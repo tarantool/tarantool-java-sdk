@@ -1,6 +1,6 @@
 /*
- * Copyright (c) 2026 VK DIGITAL TECHNOLOGIES LIMITED LIABILITY COMPANY
- * All Rights Reserved.
+ * Copyright © 2026, Tarantool AUTHORS
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 package io.tarantool.spring.data34.core;
