@@ -13,6 +13,13 @@
 - `TarantoolDataGridClientBuilder.withGroups(...)`, `TarantoolDataGridClientBuilder.getGroups()` are
   deprecated now. Use `TarantoolDataGridClientBuilder.withConnectionGroups(...)`,
   `TarantoolDataGridClientBuilder.getConnectionGroups()` instead.
+- Removed unsupported Spring Data modules with https://endoflife.date/spring-boot:
+  - tarantool-spring-data-27
+  - tarantool-spring-data-31
+  - tarantool-spring-data-32
+  - tarantool-spring-data-33
+  - tarantool-spring-data-34
+  - tarantool-spring-data-35
 
 ### Bug fixes
 
