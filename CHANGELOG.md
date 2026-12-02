@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Pool
+
+- Refactored `PoolEntry` to use `AvailabilityPolicy` in  `PoolEntry` lifecycle; `IProtoClientPool`
+  is now `AutoCloseable`.
+
 ### API
 
 - `TarantoolBoxClientBuilder.withGroups(...)`, `TarantoolBoxClientBuilder.getGroups()` are
