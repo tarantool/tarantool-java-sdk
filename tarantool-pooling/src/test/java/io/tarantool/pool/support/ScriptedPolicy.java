@@ -44,10 +44,13 @@ public final class ScriptedPolicy implements AvailabilityPolicy {
       new ConcurrentLinkedQueue<>();
   private final List<String> calls = new CopyOnWriteArrayList<>();
   private final List<Throwable> stopCauses = new CopyOnWriteArrayList<>();
+  private final List<PoolEntryView> initViews = new CopyOnWriteArrayList<>();
+  private final List<PoolEntryView> startViews = new CopyOnWriteArrayList<>();
   private final AtomicInteger startCalls = new AtomicInteger();
   private final AtomicInteger stopCalls = new AtomicInteger();
   private final AtomicInteger backoffCalls = new AtomicInteger();
   private volatile Supplier<Duration> backoff = () -> Duration.ZERO;
+  private volatile PoolEntryState initialState = INITIAL_STATE;
 
   /** The next {@code start} fails asynchronously with the given cause. */
   public ScriptedPolicy nextStartFails(Throwable cause) {
@@ -106,6 +109,22 @@ public final class ScriptedPolicy implements AvailabilityPolicy {
     return this;
   }
 
+  /** {@code initState} returns the given state (may be null). */
+  public ScriptedPolicy initialState(PoolEntryState state) {
+    this.initialState = state;
+    return this;
+  }
+
+  /** The views passed to {@code initState}, in the order of the calls. */
+  public List<PoolEntryView> initViews() {
+    return this.initViews;
+  }
+
+  /** The views passed to {@code start}, in the order of the calls: one per session. */
+  public List<PoolEntryView> startViews() {
+    return this.startViews;
+  }
+
   /** The recorded lifecycle calls in the order of their occurrence: {@code start}, {@code stop}. */
   public List<String> calls() {
     return this.calls;
@@ -133,7 +152,8 @@ public final class ScriptedPolicy implements AvailabilityPolicy {
 
   @Override
   public PoolEntryState initState(PoolEntryView view) {
-    return INITIAL_STATE;
+    this.initViews.add(view);
+    return this.initialState;
   }
 
   @Override
@@ -146,6 +166,7 @@ public final class ScriptedPolicy implements AvailabilityPolicy {
   public CompletionStage<Void> start(PoolEntryView view) {
     this.startCalls.incrementAndGet();
     this.calls.add("start");
+    this.startViews.add(view);
     return next(this.startOutcomes);
   }
 

@@ -5,18 +5,24 @@
 
 package io.tarantool.pool.unit;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.LongTaskTimer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
@@ -24,8 +30,14 @@ import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.util.HashedWheelTimer;
 import io.netty.util.Timer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestInstance.Lifecycle;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import io.tarantool.core.IProtoClient;
 import io.tarantool.core.ManagedResource;
@@ -33,9 +45,20 @@ import io.tarantool.core.connection.ConnectionFactory;
 import io.tarantool.pool.IProtoClientPool;
 import io.tarantool.pool.IProtoClientPoolImpl;
 import io.tarantool.pool.InstanceConnectionGroup;
+import io.tarantool.pool.PoolEntryView;
 import io.tarantool.pool.exceptions.PoolClosedException;
+import io.tarantool.pool.support.ScriptedPolicy;
 
+@TestInstance(Lifecycle.PER_METHOD)
+@Execution(ExecutionMode.CONCURRENT)
 public class IProtoClientPoolTest {
+
+  /** The node that does not exist: the connection to it is refused at once. */
+  private static final String UNREACHABLE_HOST = "127.0.0.1";
+
+  private static final int UNREACHABLE_PORT = 1;
+  private static final Duration WAIT_TIMEOUT = Duration.ofSeconds(10);
+  private static final Duration POLL_INTERVAL = Duration.ofMillis(20);
 
   protected static final Bootstrap bootstrap =
       new Bootstrap()
@@ -46,58 +69,63 @@ public class IProtoClientPoolTest {
           .option(ChannelOption.TCP_NODELAY, true)
           .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 3000);
 
-  private ManagedResource<Timer> timerResource;
   protected ConnectionFactory factory;
   protected IProtoClientPool pool;
 
   @BeforeEach
   public void setUp() {
-    timerResource = ManagedResource.owned(new HashedWheelTimer(), Timer::stop);
+    ManagedResource<Timer> timerResource =
+        ManagedResource.owned(new HashedWheelTimer(), Timer::stop);
     factory = new ConnectionFactory(bootstrap, timerResource.get());
     pool = new IProtoClientPoolImpl(factory, timerResource);
+  }
+
+  @AfterEach
+  public void tearDown() throws Exception {
+    pool.close();
   }
 
   @Test
   public void testConnectionTimeoutGetterAndSetter() {
     long timeout = 1000;
     pool.setConnectTimeout(timeout);
-    assertEquals(timeout, pool.getConnectTimeout());
+    Assertions.assertEquals(timeout, pool.getConnectTimeout());
   }
 
   @Test
   public void testConnectionTimeoutWithInvalidValue() {
-    assertThrows(IllegalArgumentException.class, () -> pool.setConnectTimeout(-1));
-    assertThrows(IllegalArgumentException.class, () -> pool.setConnectTimeout(0));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> pool.setConnectTimeout(-1));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> pool.setConnectTimeout(0));
   }
 
   @Test
   public void testReconnectAfterGetterAndSetter() {
     long reconnectAfter = 2000;
     pool.setReconnectAfter(reconnectAfter);
-    assertEquals(reconnectAfter, pool.getReconnectAfter());
+    Assertions.assertEquals(reconnectAfter, pool.getReconnectAfter());
   }
 
   @Test
   public void testReconnectAfterWithInvalidValue() {
-    assertThrows(IllegalArgumentException.class, () -> pool.setReconnectAfter(-1));
-    assertThrows(IllegalArgumentException.class, () -> pool.setReconnectAfter(0));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> pool.setReconnectAfter(-1));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> pool.setReconnectAfter(0));
   }
 
   @Test
   public void testHasAvailableClientsInitially() {
-    assertFalse(pool.hasAvailableClients());
+    Assertions.assertFalse(pool.hasAvailableClients());
   }
 
   @Test
   public void testAvailableConnectionsInitially() {
-    assertEquals(0, pool.availableConnections());
+    Assertions.assertEquals(0, pool.availableConnections());
   }
 
   @Test
   public void testGetTagsWhenNoGroups() {
     List<String> tags = pool.getTags();
-    assertNotNull(tags);
-    assertTrue(tags.isEmpty());
+    Assertions.assertNotNull(tags);
+    Assertions.assertTrue(tags.isEmpty());
   }
 
   @Test
@@ -120,19 +148,20 @@ public class IProtoClientPoolTest {
     pool.setGroups(groups);
 
     List<String> tags = pool.getTags();
-    assertEquals(2, tags.size());
-    assertTrue(tags.contains("node-1"));
-    assertTrue(tags.contains("node-2"));
+    Assertions.assertEquals(2, tags.size());
+    Assertions.assertTrue(tags.contains("node-1"));
+    Assertions.assertTrue(tags.contains("node-2"));
   }
 
   @Test
   public void testGetGroupSizeWithNonExistentTag() {
-    assertThrows(NoSuchElementException.class, () -> pool.getGroupSize("non-existent-tag"));
+    Assertions.assertThrows(
+        NoSuchElementException.class, () -> pool.getGroupSize("non-existent-tag"));
   }
 
   @Test
   public void testPoolGetWithNonExistentTag() {
-    assertThrows(NoSuchElementException.class, () -> pool.get("non-existent-tag", 0));
+    Assertions.assertThrows(NoSuchElementException.class, () -> pool.get("non-existent-tag", 0));
   }
 
   @Test
@@ -149,7 +178,7 @@ public class IProtoClientPoolTest {
     pool.setGroups(groups);
 
     // Valid tag, but index out of bounds
-    assertThrows(IndexOutOfBoundsException.class, () -> pool.get("node-1", 5));
+    Assertions.assertThrows(IndexOutOfBoundsException.class, () -> pool.get("node-1", 5));
   }
 
   @Test
@@ -166,7 +195,7 @@ public class IProtoClientPoolTest {
     pool.setGroups(groups);
 
     CompletableFuture<IProtoClient> future = pool.get("node-1", 0);
-    assertNotNull(future);
+    Assertions.assertNotNull(future);
   }
 
   @Test
@@ -187,12 +216,12 @@ public class IProtoClientPoolTest {
 
     pool.forEach(countingConsumer);
 
-    assertEquals(2, counter[0]);
+    Assertions.assertEquals(2, counter[0]);
   }
 
   @Test
   public void testGetFactory() {
-    assertEquals(factory, pool.getFactory());
+    Assertions.assertEquals(factory, pool.getFactory());
   }
 
   @Test
@@ -209,12 +238,12 @@ public class IProtoClientPoolTest {
     pool.setGroups(groups);
 
     // Pool should work before closing
-    assertEquals(2, pool.getGroupSize("node-1"));
+    Assertions.assertEquals(2, pool.getGroupSize("node-1"));
 
     pool.close();
 
     // After closing, getting a client should throw PoolClosedException
-    assertThrows(PoolClosedException.class, () -> pool.get("node-1", 0));
+    Assertions.assertThrows(PoolClosedException.class, () -> pool.get("node-1", 0));
   }
 
   @Test
@@ -236,8 +265,8 @@ public class IProtoClientPoolTest {
 
     pool.setGroups(initialGroups);
 
-    assertEquals(3, pool.getGroupSize("node-1"));
-    assertEquals(2, pool.getGroupSize("node-2"));
+    Assertions.assertEquals(3, pool.getGroupSize("node-1"));
+    Assertions.assertEquals(2, pool.getGroupSize("node-2"));
 
     // Remove one group entirely
     List<InstanceConnectionGroup> reducedGroups =
@@ -251,8 +280,8 @@ public class IProtoClientPoolTest {
 
     pool.setGroups(reducedGroups);
 
-    assertEquals(3, pool.getGroupSize("node-1"));
-    assertThrows(NoSuchElementException.class, () -> pool.getGroupSize("node-2"));
+    Assertions.assertEquals(3, pool.getGroupSize("node-1"));
+    Assertions.assertThrows(NoSuchElementException.class, () -> pool.getGroupSize("node-2"));
   }
 
   @Test
@@ -279,9 +308,9 @@ public class IProtoClientPoolTest {
 
     pool.setGroups(reducedGroups);
 
-    assertEquals(1, pool.getGroupSize("node-1"));
+    Assertions.assertEquals(1, pool.getGroupSize("node-1"));
 
-    assertThrows(IndexOutOfBoundsException.class, () -> pool.get("node-1", 1));
+    Assertions.assertThrows(IndexOutOfBoundsException.class, () -> pool.get("node-1", 1));
   }
 
   @Test
@@ -304,7 +333,7 @@ public class IProtoClientPoolTest {
                   .build());
 
       pool.setGroups(groups);
-      assertEquals(size, pool.getGroupSize(tag));
+      Assertions.assertEquals(size, pool.getGroupSize(tag));
     }
   }
 
@@ -320,12 +349,12 @@ public class IProtoClientPoolTest {
                 .build());
 
     pool.setGroups(initialGroups);
-    assertEquals(1, pool.getTags().size());
+    Assertions.assertEquals(1, pool.getTags().size());
 
     pool.setGroups(Collections.emptyList());
 
-    assertEquals(0, pool.getTags().size());
-    assertThrows(NoSuchElementException.class, () -> pool.getGroupSize("node-1"));
+    Assertions.assertEquals(0, pool.getTags().size());
+    Assertions.assertThrows(NoSuchElementException.class, () -> pool.getGroupSize("node-1"));
   }
 
   @Test
@@ -347,7 +376,230 @@ public class IProtoClientPoolTest {
 
     pool.setGroups(groups);
 
-    assertEquals(5, pool.availableConnections());
-    assertTrue(pool.hasAvailableClients());
+    Assertions.assertEquals(5, pool.availableConnections());
+    Assertions.assertTrue(pool.hasAvailableClients());
+  }
+
+  @Test
+  public void testGroupPolicyIsInitializedForEveryEntry() {
+    ScriptedPolicy policy = new ScriptedPolicy();
+
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", "localhost", 3301, 2).withAvailabilityPolicy(policy).build()));
+
+    Assertions.assertEquals(2, policy.initViews().size());
+    Assertions.assertEquals(new HashSet<>(Arrays.asList(0, 1)), indexesOf(policy));
+    for (PoolEntryView view : policy.initViews()) {
+      Assertions.assertEquals("node-1", view.metadata().settings().getTag());
+    }
+  }
+
+  @Test
+  public void testExpandInitializesOnlyNewEntries() {
+    ScriptedPolicy policy = new ScriptedPolicy();
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", "localhost", 3301, 2).withAvailabilityPolicy(policy).build()));
+
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", "localhost", 3301, 4).withAvailabilityPolicy(policy).build()));
+
+    Assertions.assertEquals(4, policy.initViews().size(), "The old entries must be kept");
+    Assertions.assertEquals(new HashSet<>(Arrays.asList(0, 1, 2, 3)), indexesOf(policy));
+  }
+
+  @Test
+  public void testSameGroupKeepsEntries() {
+    ScriptedPolicy policy = new ScriptedPolicy();
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", "localhost", 3301, 2).withAvailabilityPolicy(policy).build()));
+
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", "localhost", 3301, 2).withAvailabilityPolicy(policy).build()));
+
+    Assertions.assertEquals(2, policy.initViews().size(), "An unchanged group must not be rebuilt");
+  }
+
+  @Test
+  public void testChangedAddressRecreatesEntries() {
+    ScriptedPolicy policy = new ScriptedPolicy();
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", "localhost", 3301, 2).withAvailabilityPolicy(policy).build()));
+    InstanceConnectionGroup changed =
+        builder("node-1", "localhost", 3302, 2).withAvailabilityPolicy(policy).build();
+
+    pool.setGroups(Collections.singletonList(changed));
+
+    Assertions.assertEquals(4, policy.initViews().size(), "The entries must be recreated");
+    for (PoolEntryView view : policy.initViews().subList(2, 4)) {
+      Assertions.assertEquals(changed.getAddress(), view.metadata().settings().getAddress());
+    }
+  }
+
+  @Test
+  public void testChangedTagReplacesGroup() {
+    pool.setGroups(Collections.singletonList(builder("node-1", "localhost", 3301, 2).build()));
+
+    pool.setGroups(Collections.singletonList(builder("node-2", "localhost", 3301, 2).build()));
+
+    Assertions.assertEquals(Collections.singletonList("node-2"), pool.getTags());
+    Assertions.assertThrows(NoSuchElementException.class, () -> pool.get("node-1", 0));
+    Assertions.assertNotNull(pool.get("node-2", 0));
+  }
+
+  @Test
+  public void testGetOfLockedEntryReturnsNullAndIsCounted() throws Exception {
+    SimpleMeterRegistry registry = newRegistry();
+    try (IProtoClientPool registryPool = newPool(registry)) {
+      registryPool.setGroups(
+          Collections.singletonList(
+              builder("node-1", UNREACHABLE_HOST, UNREACHABLE_PORT, 2).build()));
+      CompletableFuture<IProtoClient> failing = registryPool.get("node-1", 0);
+      awaitFailure(failing);
+
+      Assertions.assertNull(registryPool.get("node-1", 0), "A failed entry must not be handed out");
+      Assertions.assertNotNull(
+          registryPool.get("node-1", 1), "An entry that has not failed must be");
+
+      Assertions.assertEquals(1.0, registry.get("pool.request.unavail").counter().count());
+      waitFor(
+          () ->
+              Assertions.assertEquals(1.0, registry.get("pool.request.errors").counter().count()));
+    }
+  }
+
+  @Test
+  public void testFailedConnectionsAreNotAvailable() throws Exception {
+    SimpleMeterRegistry registry = newRegistry();
+    try (IProtoClientPool registryPool = newPool(registry)) {
+      registryPool.setGroups(
+          Collections.singletonList(
+              builder("node-1", UNREACHABLE_HOST, UNREACHABLE_PORT, 2).build()));
+      Assertions.assertEquals(2, registryPool.availableConnections());
+      Assertions.assertEquals(2.0, registry.get("pool.size").gauge().value());
+
+      awaitFailure(registryPool.get("node-1", 0));
+      awaitFailure(registryPool.get("node-1", 1));
+
+      waitFor(
+          () -> {
+            Assertions.assertEquals(0, registryPool.availableConnections());
+            Assertions.assertFalse(registryPool.hasAvailableClients());
+            Assertions.assertEquals(2.0, registry.get("pool.size").gauge().value());
+            Assertions.assertEquals(0.0, registry.get("pool.available").gauge().value());
+            Assertions.assertEquals(2.0, registry.get("pool.unavailable").gauge().value());
+            Assertions.assertEquals(2.0, registry.get("pool.reconnecting").gauge().value());
+            Assertions.assertEquals(0.0, registry.get("pool.invalidated").gauge().value());
+          });
+    }
+  }
+
+  @Test
+  public void testForEachVisitsClientsOfFailedEntries() {
+    pool.setGroups(
+        Collections.singletonList(
+            builder("node-1", UNREACHABLE_HOST, UNREACHABLE_PORT, 2).build()));
+    awaitFailure(pool.get("node-1", 0));
+    List<IProtoClient> visited = new ArrayList<>();
+
+    Assertions.assertDoesNotThrow(() -> pool.forEach(visited::add));
+
+    Assertions.assertEquals(2, visited.size());
+  }
+
+  @Test
+  public void testRepeatedCloseIsSafe() throws Exception {
+    pool.setGroups(Collections.singletonList(builder("node-1", "localhost", 3301, 2).build()));
+
+    pool.close();
+
+    Assertions.assertDoesNotThrow(() -> pool.close());
+  }
+
+  @Test
+  public void testSetGroupsAfterCloseFailsWithPoolClosedException() throws Exception {
+    pool.close();
+
+    Assertions.assertThrows(
+        PoolClosedException.class,
+        () ->
+            pool.setGroups(
+                Collections.singletonList(builder("node-1", "localhost", 3301, 1).build())));
+    Assertions.assertTrue(pool.getTags().isEmpty());
+  }
+
+  /** The client requires its metrics to be registered before it is created. */
+  private static SimpleMeterRegistry newRegistry() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    LongTaskTimer.builder("request.timer").register(registry);
+    Counter.builder("request.counter").register(registry);
+    Counter.builder("response.success").register(registry);
+    Counter.builder("response.errors").register(registry);
+    Counter.builder("response.ignored").register(registry);
+    return registry;
+  }
+
+  private IProtoClientPool newPool(SimpleMeterRegistry registry) {
+    return new IProtoClientPoolImpl(
+        factory,
+        ManagedResource.owned(new HashedWheelTimer(), Timer::stop),
+        true,
+        null,
+        null,
+        registry,
+        null,
+        null,
+        false,
+        null);
+  }
+
+  private static InstanceConnectionGroup.Builder builder(
+      String tag, String host, int port, int size) {
+    return InstanceConnectionGroup.builder()
+        .withHost(host)
+        .withPort(port)
+        .withSize(size)
+        .withTag(tag);
+  }
+
+  private static Set<Integer> indexesOf(ScriptedPolicy policy) {
+    return policy.initViews().stream()
+        .map(view -> view.metadata().index())
+        .collect(Collectors.toSet());
+  }
+
+  private static void awaitFailure(CompletableFuture<IProtoClient> future) {
+    Assertions.assertThrows(
+        ExecutionException.class, () -> future.get(WAIT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+  }
+
+  /** Repeats the check until it passes: the counters of the pool are updated asynchronously. */
+  private static void waitFor(Runnable check) throws InterruptedException {
+    final long deadline = System.nanoTime() + WAIT_TIMEOUT.toNanos();
+    while (true) {
+      try {
+        check.run();
+        return;
+      } catch (AssertionError e) {
+        if (System.nanoTime() > deadline) {
+          throw e;
+        }
+        TimeUnit.NANOSECONDS.sleep(POLL_INTERVAL.toNanos());
+      }
+    }
+  }
+
+  private static void awaitStart(CountDownLatch latch) {
+    try {
+      latch.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
   }
 }
