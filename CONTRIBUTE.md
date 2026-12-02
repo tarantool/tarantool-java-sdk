@@ -3,7 +3,7 @@
 ## License
 
 By contributing, you agree that your contributions will be licensed under the project's license.
-Please read the [LICENSE](LICENSE.md) file before submitting any contributions.
+Please read the [LICENSE](LICENSE.txt) file before submitting any contributions.
 
 ## Getting Started
 

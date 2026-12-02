@@ -13,6 +13,7 @@
 - `TarantoolDataGridClientBuilder.withGroups(...)`, `TarantoolDataGridClientBuilder.getGroups()` are
   deprecated now. Use `TarantoolDataGridClientBuilder.withConnectionGroups(...)`,
   `TarantoolDataGridClientBuilder.getConnectionGroups()` instead.
+- Change license from custom license to BSD 2-Clause "Simplified" License.
 
 ### Bug fixes
 

@@ -14,9 +14,10 @@
 
   <licenses>
     <license>
-      <name>VK DIGITAL TECHNOLOGIES LIMITED LIABILITY COMPANY</name>
-      <url>LICENSE.md</url>
+      <name>BSD 2-Clause "Simplified" License</name>
+      <url>https://opensource.org</url>
       <distribution>repo</distribution>
+      <comments>Copyright © 2026, Tarantool AUTHORS</comments>
     </license>
   </licenses>
 
@@ -91,6 +92,18 @@
   </properties>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${maven.multiModuleProjectDirectory}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE.txt</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
@@ -100,8 +113,8 @@
           <java>
             <licenseHeader>
               <file>${license.header.file}</file>
+              <delimiter>(package|module|open module) </delimiter>
             </licenseHeader>
-
             <includes>
               <include>src/main/java/**/*.java</include>
               <include>src/test/java/**/*.java</include>
@@ -256,6 +269,7 @@
           <keywords>true</keywords>
           <show>private</show>
           <source>17</source>
+          <bottom><![CDATA[Copyright &#169; 2026, Tarantool AUTHORS. Licensed under the BSD 2-Clause License.]]></bottom>
         </configuration>
       </plugin>
       <plugin>
