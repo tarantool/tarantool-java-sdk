@@ -5,9 +5,12 @@
 
 package io.tarantool.pool;
 
-import java.util.ArrayDeque;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 import io.micrometer.core.instrument.Counter;
@@ -15,158 +18,129 @@ import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.util.Timeout;
 import io.netty.util.Timer;
-import org.msgpack.value.impl.ImmutableBooleanValueImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_DATA;
 import io.tarantool.core.IProtoClient;
 import io.tarantool.core.IProtoClientImpl;
 import io.tarantool.core.WatcherOptions;
 import io.tarantool.core.connection.ConnectionCloseEvent;
 import io.tarantool.core.connection.ConnectionFactory;
-import io.tarantool.core.connection.exceptions.ConnectionException;
 import io.tarantool.core.protocol.Handlers;
-import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.pool.IProtoClientPoolImpl.ConnectionStatistics;
+import io.tarantool.pool.availability.AvailabilityPolicy;
+import io.tarantool.pool.availability.Metadata;
+import io.tarantool.pool.entry.ConnectionMetrics;
+import io.tarantool.pool.entry.ConnectionSession;
+import io.tarantool.pool.entry.ConnectionSession.SessionOutcome;
+import io.tarantool.pool.exceptions.PoolClosedException;
 
 /**
  * Client/connection controller for pool.
  *
- * <p>This class manages its own instance of {@link io.tarantool.core.IProtoClient}, starts
- * heartbeats if need, controls invalidation and reconnection process.
+ * <p>This class is a long-living supervisor: it owns the {@link IProtoClient}, the current {@link
+ * PoolEntryState} and the statistics. Every connection attempt is a one-shot {@link
+ * ConnectionSession}, which connects the client and manages the {@link AvailabilityPolicy}
+ * lifecycle. When a session finishes with a failure, the entry waits {@code reconnectAfter} and
+ * creates a new one. Reconnection is infinite. Every session has its own {@link PoolEntryView}, so
+ * a stale task of the policy of a finished session cannot affect the next one.
  *
  * @author <a href="https://github.com/bitgorbovsky">Ivan Bannikov</a>
  */
-final class PoolEntry {
-
-  /**
-   * IProto options for first request for checking connection liveness.
-   *
-   * @see io.tarantool.core.protocol.IProtoRequestOpts
-   */
-  private static final IProtoRequestOpts firstPingOpts =
-      IProtoRequestOpts.empty().withRequestTimeout(1000);
+final class PoolEntry implements AutoCloseable {
 
   /** Logger instance. */
-  private static final Logger log = LoggerFactory.getLogger(PoolEntry.class);
+  private static final Logger LOGGER = LoggerFactory.getLogger(PoolEntry.class);
 
-  /** Deque for sliding window. */
-  private final ArrayDeque<Integer> window;
+  /** The time {@link #close()} waits for the current session to finish. */
+  private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(30);
 
+  /** Statistics on unavailable and reconnecting connections. Shared by all entries, thread-safe. */
   private final ConnectionStatistics connectionStatistics;
 
-  /**
-   * Options for heartbeats.
-   *
-   * @see io.tarantool.pool.HeartbeatOpts
-   */
-  private final HeartbeatOpts heartbeatOpts;
+  /** Metrics of {@link PoolEntry}. May be null. */
+  private final PoolEntryMetrics metrics;
 
-  /** Instance of {@link io.tarantool.core.IProtoClient}. */
-  private final IProtoClient client;
-
-  /**
-   * IProto options for ping requests,
-   *
-   * @see io.tarantool.core.protocol.IProtoRequestOpts
-   */
-  private final IProtoRequestOpts heartbeatPingOpts;
-
-  /** Handlers for request/response lifecycle events. */
-  private final Handlers handlers;
-
-  /** Instance of {@link io.tarantool.pool.InstanceConnectionGroup}. */
-  private final InstanceConnectionGroup group;
-
-  /** Tag from group. */
-  private final String tag;
-
-  /**
-   * Instance of netty HashedWheelTimer.
-   *
-   * <p>Required for heartbeats and reconnecting tasks.
-   */
+  /** Instance of netty HashedWheelTimer. Required for reconnecting tasks and for sessions. */
   private final Timer timerService;
-
-  /** Flag for graceful shutdown handling. */
-  private final boolean gracefulShutdown;
-
-  /** Index of entry within group. */
-  private final int index;
 
   /** Time in milliseconds after that reconnect task will be executed. */
   private final long reconnectAfter;
 
-  /** Parameter that will say tarantool not to use Tuple Extension. */
-  private final boolean useTupleExtension;
+  /** Connect timeout in milliseconds. Sets by pool, is applied to the next session. */
+  private volatile long connectTimeout;
 
-  /** Metrics registry. */
-  private final MeterRegistry metricsRegistry;
+  /** Instance of {@link io.tarantool.core.IProtoClient}. It outlives the sessions. */
+  private final IProtoClient client;
+
+  /** Flag for graceful shutdown handling. */
+  private final boolean gracefulShutdown;
 
   /** Optional listener for pool events. */
   private final PoolEventListener poolEventListener;
 
+  /** The group of the entry and the index of the entry within the group. */
+  private final Metadata metadata;
+
+  private final String identity;
+
   /**
-   * Connection future.
-   *
-   * <p>It will be returned to all out clients wanting to obtain this client. It is recreated only
-   * if client is reconnected.
+   * The availability policy of the entry. It is started for every session and stopped when the
+   * session finishes; it controls the availability state of the entry through the session view.
    */
-  private CompletableFuture<IProtoClient> connectFuture;
+  private final AvailabilityPolicy policy;
 
-  /** Last heartbeat state/event. */
-  private HeartbeatEvent lastHeartbeatEvent;
+  /**
+   * The view that was passed to {@link AvailabilityPolicy#initState(PoolEntryView)}. It is handed
+   * over to the first session, so the initial view is the view of the first session. Every next
+   * session gets its own view. Guarded by {@link #lock}.
+   */
+  private SessionView initialView;
 
-  /** Heartbeat timer/task. */
-  private Timeout heartbeatTask;
+  /**
+   * Guards {@link #isClosed}, {@link #isReconnecting}, {@link #reconnectTask}, {@link #initialView}
+   * and the statistics.
+   */
+  private final Object lock = new Object();
 
-  /** Reconnection task. */
+  /**
+   * The current availability state. The only source of truth for {@link #isLocked()}. The initial
+   * value is set by the policy, then it is changed by the policy and by the sessions.
+   */
+  private volatile PoolEntryState state;
+
+  /** The current session. The client close events are routed to it. */
+  private volatile ConnectionSession session;
+
+  /**
+   * The connect future of the current session. It is returned to all outer clients wanting to
+   * obtain this client. It is recreated for every session.
+   */
+  private volatile CompletableFuture<IProtoClient> connectFuture;
+
+  /** Reconnection task. Guarded by {@link #lock}. */
   private Timeout reconnectTask;
 
-  /** Flag signaling if heartbeat started or not. */
-  private boolean isHeartbeatStarted;
-
   /**
-   * Flag signaling if connection is available or not.
-   *
-   * <p>When connection comes to invalidated state or killed, pool entry is locked and connection
-   * will not be returned to outer client.
+   * True from the first failed session until the next successful connect (or close). It is the
+   * source of the {@code reconnecting} statistics. Guarded by {@link #lock}.
    */
-  private boolean isLocked;
+  private boolean isReconnecting;
 
-  /** Count of failed pings occurred in invalidated state. */
-  private int currentDeathPings;
-
-  /** Count of failed pings within window. */
-  private int currentFailedPings;
-
-  /** Unix timestamp for correcting ping scheduling. */
-  private long lastPingTs;
-
-  /**
-   * Connect timeout in milliseconds.
-   *
-   * <p>Sets by pool.
-   */
-  private long connectTimeout;
-
-  /** Metrics of {@link PoolEntry}. */
-  private final PoolEntryMetrics metrics;
+  /** True after {@link #close()}. Guarded by {@link #lock}. */
+  private boolean isClosed;
 
   /**
    * Constructor for PoolEntry.
    *
    * @param factory instance of {@link io.tarantool.core.connection.ConnectionFactory}
    * @param timerService instance of HashedWheelTimer
-   * @param group instance of {@link io.tarantool.pool.InstanceConnectionGroup}
-   * @param index index of pool entry within group
+   * @param metadata the group and the index of the entry within the group
    * @param gracefulShutdown a boolean flag for graceful shutdown
    * @param connectTimeout connection timeout in milliseconds
    * @param reconnectAfter reconnect time in milliseconds
-   * @param heartbeatOpts options for heartbeats, instance of {@link
-   *     io.tarantool.pool.HeartbeatOpts}
+   * @param policy the availability policy of the entry
    * @param watcherOpts options for connection watcher, instance of {@link
    *     io.tarantool.core.WatcherOptions}
    * @param connectionStatistics statistics on unavailable and reconnecting connections. Class is
@@ -179,12 +153,11 @@ final class PoolEntry {
   public PoolEntry(
       ConnectionFactory factory,
       Timer timerService,
-      InstanceConnectionGroup group,
-      int index,
+      Metadata metadata,
       boolean gracefulShutdown,
       long connectTimeout,
       long reconnectAfter,
-      HeartbeatOpts heartbeatOpts,
+      AvailabilityPolicy policy,
       WatcherOptions watcherOpts,
       ConnectionStatistics connectionStatistics,
       MeterRegistry registry,
@@ -193,46 +166,99 @@ final class PoolEntry {
       boolean useTupleExtension,
       PoolEventListener poolEventListener,
       PoolEntryMetrics metrics) {
-    this.metrics = metrics;
-    this.metricsRegistry = registry;
-    this.handlers = handlers;
-    this.client =
+    this(
         new IProtoClientImpl(
             factory,
             timerService,
             watcherOpts,
             registry,
-            group.getFlushConsolidationHandler(),
-            useTupleExtension);
+            Objects.requireNonNull(metadata, "metadata must not be null!")
+                .settings()
+                .getFlushConsolidationHandler(),
+            useTupleExtension),
+        timerService,
+        metadata,
+        gracefulShutdown,
+        connectTimeout,
+        reconnectAfter,
+        policy,
+        connectionStatistics,
+        registry,
+        ignoredPacketsHandler,
+        handlers,
+        poolEventListener,
+        metrics);
+  }
+
+  /**
+   * Constructor for PoolEntry with a ready client.
+   *
+   * <p>The entry works with the given client instead of creating its own one. It is intended for
+   * tests that need to script the client, so they do not need a network. The client must not be
+   * shared with another entry.
+   *
+   * @param client the client of the entry. The entry registers its listeners and handlers in it and
+   *     closes it when the entry is closed
+   * @param timerService instance of HashedWheelTimer
+   * @param metadata the group and the index of the entry within the group
+   * @param gracefulShutdown a boolean flag for graceful shutdown
+   * @param connectTimeout connection timeout in milliseconds
+   * @param reconnectAfter reconnect time in milliseconds
+   * @param policy the availability policy of the entry
+   * @param connectionStatistics statistics on unavailable and reconnecting connections. Class is
+   *     thread-safe.
+   * @param registry instance of {@code io.micrometer.core.instrument.MeterRegistry}, may be null
+   * @param ignoredPacketsHandler callback for accepting packets which were ignored by IProtoClient
+   *     connections, may be null.
+   * @param handlers handlers for the request/response lifecycle events, may be null
+   * @param poolEventListener optional listener for pool events
+   * @param metrics metrics of the entry, may be null
+   */
+  PoolEntry(
+      IProtoClient client,
+      Timer timerService,
+      Metadata metadata,
+      boolean gracefulShutdown,
+      long connectTimeout,
+      long reconnectAfter,
+      AvailabilityPolicy policy,
+      ConnectionStatistics connectionStatistics,
+      MeterRegistry registry,
+      TripleConsumer<String, Integer, IProtoResponse> ignoredPacketsHandler,
+      Handlers handlers,
+      PoolEventListener poolEventListener,
+      PoolEntryMetrics metrics) {
+    this.metadata = Objects.requireNonNull(metadata, "metadata must not be null!");
+    this.policy = Objects.requireNonNull(policy, "policy must not be null!");
+    this.metrics = metrics;
+    this.client = Objects.requireNonNull(client, "client must not be null!");
     this.client.withHandlers(handlers);
-    // heartbeat related
-    this.isHeartbeatStarted = false;
-    this.lastHeartbeatEvent = HeartbeatEvent.KILL;
-    this.heartbeatOpts = heartbeatOpts;
-    if (heartbeatOpts != null) {
-      this.window = new ArrayDeque<>(heartbeatOpts.getWindowSize());
-      this.heartbeatPingOpts =
-          IProtoRequestOpts.empty().withRequestTimeout(heartbeatOpts.getPingInterval());
-    } else {
-      this.window = null;
-      this.heartbeatPingOpts = null;
-    }
     this.connectTimeout = connectTimeout;
     this.gracefulShutdown = gracefulShutdown;
-    this.group = group;
-    this.index = index;
-    this.isLocked = false;
     this.reconnectAfter = reconnectAfter;
-    this.tag = group.getTag();
     this.timerService = timerService;
     this.connectionStatistics = connectionStatistics;
-    this.client.onClose(ConnectionCloseEvent.CLOSE_BY_REMOTE, this::handleConnectError);
-    this.client.onClose(ConnectionCloseEvent.CLOSE_BY_SHUTDOWN, this::handleConnectError);
-    this.useTupleExtension = useTupleExtension;
     this.poolEventListener = poolEventListener;
+    // The listeners cannot be removed from the client, so they are registered once and routed to
+    // the current session. A stale event can not reach a newer session: the client fires the close
+    // event before it allows the next connect.
+    this.client.onClose(ConnectionCloseEvent.CLOSE_BY_REMOTE, (c, exc) -> onRemoteClosed(exc));
+    this.client.onClose(ConnectionCloseEvent.CLOSE_BY_SHUTDOWN, (c, exc) -> onRemoteClosed(exc));
 
     if (ignoredPacketsHandler != null) {
-      client.onIgnoredPacket(packet -> ignoredPacketsHandler.accept(this.tag, this.index, packet));
+      final String tag = this.metadata.settings().getTag();
+      final int index = this.metadata.index();
+      client.onIgnoredPacket(p -> ignoredPacketsHandler.accept(tag, index, p));
+    }
+
+    this.identity = this.metadata.settings().getTag() + '/' + this.metadata.index();
+    this.policy.configure(this.timerService, registry);
+    final SessionView view = new SessionView();
+    this.state =
+        Objects.requireNonNull(this.policy.initState(view), "initial state must not be null!");
+    this.initialView = view;
+    if (this.state.isLocked()) {
+      this.connectionStatistics.incrementUnavailable();
     }
   }
 
@@ -241,76 +267,21 @@ final class PoolEntry {
    *
    * @return instance of {@link io.tarantool.core.IProtoClient}
    */
-  public IProtoClient getClient() {
+  public IProtoClient client() {
     return client;
   }
 
   /**
-   * Method for locking pool entry.
+   * Whether the entry is hidden from the load balancer.
    *
-   * <p>Also increments count of unavailable clients.
-   */
-  public void lock() {
-    if (!isLocked) {
-      this.connectionStatistics.incrementUnavailable();
-      isLocked = true;
-    }
-  }
-
-  /**
-   * Method for unlocking pool entry.
-   *
-   * <p>Also decrements count of unavailable clients and cancels reconnect task.
-   */
-  public void unlock() {
-    if (isLocked) {
-      stopReconnectTask();
-      this.connectionStatistics.decrementUnavailable();
-      isLocked = false;
-    }
-  }
-
-  /**
-   * Getter for {@link #isLocked}.
-   *
-   * @return {@link #isLocked} value.
+   * @return {@code true} if the current {@link PoolEntryState} is locked.
    */
   public boolean isLocked() {
-    return isLocked;
-  }
-
-  /** Closes client and stops heartbeat and reconnect tasks if started. */
-  public void close() {
-    stopReconnectTask();
-    shutdown();
-  }
-
-  /** Closes client and stops heartbeat task is started. */
-  public void shutdown() {
-    connectFuture = null;
-    stopHeartbeat();
-    try {
-      client.close();
-    } catch (Exception e) {
-      log.warn("Cannot close client in pool", e);
-    }
-    emit(listener -> listener.onConnectionClosed(tag, index));
+    return this.state.isLocked();
   }
 
   /**
-   * Start client connection process and returns futures.
-   *
-   * @return {@link java.util.concurrent.CompletableFuture} with client
-   */
-  public synchronized CompletableFuture<IProtoClient> connect() {
-    if (connectFuture != null) {
-      return connectFuture;
-    }
-    return internalConnect();
-  }
-
-  /**
-   * Setter for {@link #connectTimeout}.
+   * Setter for {@link #connectTimeout}. It is applied to the next connection attempt.
    *
    * @param timeout connect timeout in milliseconds
    */
@@ -318,235 +289,227 @@ final class PoolEntry {
     this.connectTimeout = timeout;
   }
 
-  /** Heartbeat starter. */
-  public void startHeartbeat() {
-    if (isHeartbeatStarted || heartbeatOpts == null) {
-      return;
-    }
-    log.info(
-        "heartbeat: start for {}/{}: failures = {}, interval = {}, death pings = {}",
-        tag,
-        index,
-        heartbeatOpts.getInvalidationThreshold(),
-        heartbeatOpts.getPingInterval(),
-        heartbeatOpts.getDeathThreshold());
-    isHeartbeatStarted = true;
-    window.clear();
-    // heartbeat is being started immediately after first check so it is
-    // not neccessary to send yet another ping again but just put success
-    // mark to window
-    window.addFirst(0);
-    currentDeathPings = 0;
-    currentFailedPings = 0;
-    fire(HeartbeatEvent.ACTIVATE);
-    heartbeatTask =
-        timerService.newTimeout(
-            this::ping, heartbeatOpts.initialDelay().toNanos(), TimeUnit.NANOSECONDS);
-  }
-
-  /** Heartbeat stopper. */
-  public void stopHeartbeat() {
-    isHeartbeatStarted = false;
-    if (heartbeatTask != null) {
-      heartbeatTask.cancel();
-      heartbeatTask = null;
-    }
-  }
-
   /**
-   * Internal method used by reconnect task and public connect.
+   * Starts the connection process (once) and returns the future of the current session.
+   *
+   * <p>The future is completed when the client is connected, without waiting for the availability
+   * policy. While the entry waits for a reconnect, the future of the failed session is returned.
    *
    * @return {@link java.util.concurrent.CompletableFuture} with client
    */
-  private CompletableFuture<IProtoClient> internalConnect() {
-    log.info("connect {}/{}", tag, index);
-    final LongTaskTimer.Sample timer =
-        this.metrics != null ? this.metrics.poolConnectTime.start() : null;
-    CompletableFuture<?> future =
-        client.connect(group.getAddress(), connectTimeout, gracefulShutdown);
-    String user = group.getUser();
-    connectFuture =
-        future
-            .thenCompose(
-                greeting -> {
-                  PoolEntryMetrics.stopTimer(timer);
-                  if (user != null) {
-                    return client.authorize(user, group.getPassword(), group.getAuthType());
-                  }
-                  return client.ping(firstPingOpts);
-                })
-            .thenCompose(r -> client.awaitConnectionReady())
-            .thenApply(r -> client)
-            .whenComplete(this::onConnectComplete);
-    return connectFuture;
+  public CompletableFuture<IProtoClient> connect() {
+    final CompletableFuture<IProtoClient> result = new CompletableFuture<>();
+    final ConnectionSession s;
+    synchronized (this.lock) {
+      if (this.isClosed) {
+        result.completeExceptionally(new PoolClosedException("Pool entry is closed!"));
+        return result;
+      }
+      if (this.connectFuture != null) {
+        return this.connectFuture;
+      }
+      s = createSessionLocked(result);
+    }
+    runSession(s, result);
+    return result;
   }
 
   /**
-   * Callback for {@link java.util.concurrent.CompletableFuture#whenComplete}.
-   *
-   * <p>Handles connection error if occurred, starts heartbeat.
-   *
-   * @param r any result of connection operation
-   * @param exc exception occurred during connection process
+   * Closes the session and stops the reconnect task. Waits up to {@link #CLOSE_TIMEOUT} minutes for
+   * the session to finish: the policy is stopped and the client is closed. Does not throw, a
+   * failure or a timeout is logged. Must not be called from an event loop thread.
    */
-  private void onConnectComplete(Object r, Throwable exc) {
-    if (this.metrics != null) {
-      this.metrics.incrementPoolConnectMetrics(exc);
+  @Override
+  public void close() {
+    try {
+      closeAsync().get(CLOSE_TIMEOUT.toNanos(), TimeUnit.NANOSECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      LOGGER.warn("Interrupted while closing the pool entry {}", this.identity, e);
+    } catch (ExecutionException | TimeoutException e) {
+      LOGGER.warn("Cannot close the pool entry {} properly", this.identity, e);
     }
-
-    if (exc != null) {
-      handleConnectError(r, exc);
-      return;
-    }
-    startHeartbeat();
-    unlock();
-    log.info("connected {}/{}", tag, index);
-    emit(listener -> listener.onConnectionOpened(tag, index));
   }
 
   /**
-   * Handler for connection close.
+   * Closes the entry for good: stops the reconnect task and closes the current session (the policy
+   * is stopped, then the client is closed). Idempotent.
    *
-   * @param r connection instance
-   * @param exc exception which led to connection close
+   * @return the future that is completed when the session is finished
    */
-  private void handleConnectError(Object r, Throwable exc) {
-    if (exc == null) {
-      return;
+  CompletableFuture<Void> closeAsync() {
+    final ConnectionSession s;
+    synchronized (this.lock) {
+      if (this.isClosed) {
+        return CompletableFuture.completedFuture(null);
+      }
+      this.isClosed = true;
+      cancelReconnectLocked();
+      // the entry is leaving the pool: it must not be counted as unavailable anymore.
+      if (this.state.isLocked()) {
+        this.connectionStatistics.decrementUnavailable();
+      }
+      s = this.session;
     }
-    Throwable failure = exc.getCause() != null ? exc.getCause() : exc;
-    connectFuture = null;
-    log.error("connect error {}/{}: {}", tag, index, failure.toString());
-    emit(listener -> listener.onConnectionFailed(tag, index, failure));
-    lock();
-    shutdown();
-    connectAfter();
+    if (s != null) {
+      return s.close();
+    }
+    final String tag = this.metadata.settings().getTag();
+    final int index = this.metadata.index();
+    emit(listener -> listener.onConnectionClosed(tag, index));
+    return CompletableFuture.completedFuture(null);
   }
 
-  /** Reconnect task scheduler. */
-  private void connectAfter() {
-    log.info("reconnect {}/{} after {} ms", tag, index, reconnectAfter);
-    if (reconnectTask == null) {
-      this.connectionStatistics.incrementReconnecting();
-    }
-    reconnectTask =
-        timerService.newTimeout(
-            timeout -> internalConnect(), reconnectAfter, TimeUnit.MILLISECONDS);
-    emit(listener -> listener.onReconnectScheduled(tag, index, reconnectAfter));
+  /** Must be called under {@link #lock}. The session must be started by {@link #runSession}. */
+  private ConnectionSession createSessionLocked(CompletableFuture<IProtoClient> result) {
+    final SessionView sessionView = this.initialView != null ? this.initialView : new SessionView();
+    this.initialView = null;
+    final ConnectionSession s =
+        new ConnectionSession(
+            sessionView,
+            this.policy,
+            this.timerService,
+            this.connectTimeout,
+            this.gracefulShutdown,
+            this.metrics,
+            outcome -> {
+              // The view must be closed before the entry reacts: from now on a stale task of the
+              // policy can not change the state, even while the entry waits for the reconnect.
+              sessionView.markFinished();
+              onSessionFinished(outcome);
+            });
+    sessionView.bind(s);
+    this.session = s;
+    this.connectFuture = result;
+    return s;
   }
 
-  /**
-   * Run ping request.
-   *
-   * @param handler timeout handler
-   */
-  private void ping(Timeout handler) {
-    lastPingTs = System.currentTimeMillis();
-    final LongTaskTimer.Sample timer =
-        this.metrics != null ? this.metrics.heartbeatTime.start() : null;
-    heartbeatOpts
-        .getPingFunction()
-        .apply(client, this.heartbeatPingOpts)
+  /** Starts the session outside the lock: the session calls listeners and the policy. */
+  private void runSession(ConnectionSession s, CompletableFuture<IProtoClient> result) {
+    s.connect()
         .whenComplete(
-            (r, exc) -> {
-              PoolEntryMetrics.stopTimer(timer);
-              pong(r, exc);
+            (c, ex) -> {
+              if (ex == null) {
+                synchronized (this.lock) {
+                  if (this.isReconnecting) {
+                    this.isReconnecting = false;
+                    this.connectionStatistics.decrementReconnecting();
+                  }
+                }
+                result.complete(c);
+              } else {
+                result.completeExceptionally(ex);
+              }
             });
   }
 
-  /** Schedules next ping. */
-  private void nextPing() {
-    long delta = heartbeatOpts.getPingInterval() - (System.currentTimeMillis() - lastPingTs);
-    if (delta <= 0) {
-      ping(null);
-    } else {
-      heartbeatTask = timerService.newTimeout(this::ping, delta, TimeUnit.MILLISECONDS);
+  /** The client has been closed by the remote side or by a shutdown. */
+  private void onRemoteClosed(Throwable exc) {
+    final ConnectionSession s = this.session;
+    if (s != null) {
+      s.remoteClosed(exc);
+    }
+  }
+
+  /** Is called by a finished session from its event loop: must not block. */
+  private void onSessionFinished(SessionOutcome outcome) {
+    if (outcome.isClosedByUser()) {
+      return;
+    }
+    final String tag = this.metadata.settings().getTag();
+    final int index = this.metadata.index();
+    final Throwable cause = outcome.cause();
+
+    final boolean scheduled;
+    synchronized (this.lock) {
+      if (this.isClosed) {
+        return;
+      }
+      scheduled = scheduleReconnectLocked();
+    }
+    if (cause != null) {
+      emit(listener -> listener.onConnectionFailed(tag, index, cause));
+    }
+    if (scheduled) {
+      LOGGER.info("reconnect {}/{} after {} ms", tag, index, this.reconnectAfter);
+      emit(listener -> listener.onReconnectScheduled(tag, index, this.reconnectAfter));
     }
   }
 
   /**
-   * Handler for ping response.
+   * Schedules the reconnect. The entry is counted as reconnecting only if the reconnect is really
+   * scheduled. Must be called under {@link #lock}.
    *
-   * @param result result of ping operation
-   * @param exc exception
+   * @return {@code false} if the timer has refused the task (it is stopped: the pool is closing).
+   *     Nothing is going to reconnect the entry then, so it is not counted as reconnecting.
    */
-  private void pong(IProtoResponse result, Throwable exc) {
-    nextPing();
+  private boolean scheduleReconnectLocked() {
+    try {
+      this.reconnectTask =
+          this.timerService.newTimeout(
+              timeout -> reconnect(), this.reconnectAfter, TimeUnit.MILLISECONDS);
+    } catch (Exception e) {
+      LOGGER.warn("Cannot schedule the reconnect of {}", this.identity, e);
+      if (this.isReconnecting) {
+        this.isReconnecting = false;
+        this.connectionStatistics.decrementReconnecting();
+      }
+      return false;
+    }
+    if (!this.isReconnecting) {
+      this.isReconnecting = true;
+      this.connectionStatistics.incrementReconnecting();
+    }
+    return true;
+  }
 
-    int failure = 0;
-    if (exc != null) {
-      failure = 1;
-      Throwable error = exc.getCause();
-      if (error instanceof ConnectionException) {
-        String msg = error.getMessage();
-        if (msg.startsWith("Connection")) {
-          stopHeartbeat();
-          return;
+  private void reconnect() {
+    final CompletableFuture<IProtoClient> result = new CompletableFuture<>();
+    final ConnectionSession s;
+    synchronized (this.lock) {
+      if (this.isClosed) {
+        return;
+      }
+      this.reconnectTask = null;
+      s = createSessionLocked(result);
+    }
+    runSession(s, result);
+  }
+
+  /** Must be called under {@link #lock}. */
+  private void cancelReconnectLocked() {
+    if (this.reconnectTask != null) {
+      this.reconnectTask.cancel();
+      this.reconnectTask = null;
+    }
+    if (this.isReconnecting) {
+      this.isReconnecting = false;
+      this.connectionStatistics.decrementReconnecting();
+    }
+  }
+
+  /**
+   * Sets a new availability state. Idempotent. The {@code unavailable} statistics are updated when
+   * the locked flag changes. After {@link #close()} the statistics are not touched.
+   */
+  private void changeState(PoolEntryState newState) {
+    Objects.requireNonNull(newState, "state must not be null!");
+    final PoolEntryState old;
+    synchronized (this.lock) {
+      old = this.state;
+      if (old.equals(newState)) {
+        return;
+      }
+      this.state = newState;
+      if (!this.isClosed) {
+        if (old.isLocked() && !newState.isLocked()) {
+          this.connectionStatistics.decrementUnavailable();
+        } else if (!old.isLocked() && newState.isLocked()) {
+          this.connectionStatistics.incrementUnavailable();
         }
       }
-    } else if (!result.isBodyEmpty()
-        && !result.getBodyArrayValue(IPROTO_DATA).get(0).equals(ImmutableBooleanValueImpl.TRUE)) {
-      failure = 1;
     }
-    PoolEntryMetrics.incrementHeartbeatMetrics(this.metrics, failure);
-
-    window.addFirst(failure);
-    currentFailedPings += failure;
-    if (window.size() > heartbeatOpts.getWindowSize()) {
-      currentFailedPings -= window.removeLast();
-    } else if (window.size() < heartbeatOpts.getWindowSize()) {
-      return;
-    }
-
-    if (currentFailedPings >= heartbeatOpts.getInvalidationThreshold()) {
-      fire(HeartbeatEvent.INVALIDATE);
-      currentDeathPings++;
-      if (currentDeathPings > heartbeatOpts.getDeathThreshold()) {
-        fire(HeartbeatEvent.KILL);
-      }
-      return;
-    }
-
-    fire(HeartbeatEvent.ACTIVATE);
-    currentDeathPings = 0;
-  }
-
-  /**
-   * Switcher for connection states.
-   *
-   * @param event value of {@link io.tarantool.pool.HeartbeatEvent} enum.
-   */
-  private void fire(HeartbeatEvent event) {
-    if (lastHeartbeatEvent == event) {
-      return;
-    }
-
-    lastHeartbeatEvent = event;
-    emit(listener -> listener.onHeartbeatEvent(tag, index, event));
-    switch (event) {
-      case INVALIDATE:
-        lock();
-        log.info("heartbeat: connection {}/{} is invalid", tag, index);
-        break;
-      case ACTIVATE:
-        unlock();
-        log.info("heartbeat: connection {}/{} is ok", tag, index);
-        break;
-      case KILL:
-        shutdown();
-        log.warn("heartbeat: close connection {}/{}", tag, index);
-        connectAfter();
-        break;
-    }
-  }
-
-  /** Stops reconnecting task if it is active. */
-  private void stopReconnectTask() {
-    if (reconnectTask != null) {
-      this.connectionStatistics.decrementReconnecting();
-      reconnectTask.cancel();
-      reconnectTask = null;
-    }
+    LOGGER.debug("[{}]: state {} -> {}", this.identity, old.name(), newState.name());
   }
 
   /**
@@ -556,32 +519,94 @@ final class PoolEntry {
    */
   private void emit(Consumer<PoolEventListener> action) {
     if (poolEventListener != null) {
-      action.accept(poolEventListener);
+      try {
+        action.accept(poolEventListener);
+      } catch (Exception e) {
+        LOGGER.error(
+            "An unexpected exception was caught while executing an alert in PoolEventListener."
+                + " Ignoring...",
+            e);
+      }
+    }
+  }
+
+  /**
+   * The view of a single session, for the availability policy and for the session itself.
+   *
+   * <p>The mutating calls ({@code changeState}, {@code reconnect}, {@code emit}) of a view whose
+   * session is not the current one anymore are ignored: a stale policy task must not affect a newer
+   * session. The calls made before the view is bound to its session are accepted.
+   */
+  private final class SessionView implements PoolEntryView {
+
+    private volatile ConnectionSession boundSession;
+
+    /** True after the session is finished: all the mutating calls are ignored. */
+    private volatile boolean finished;
+
+    void markFinished() {
+      this.finished = true;
+    }
+
+    void bind(ConnectionSession session) {
+      this.boundSession = session;
+    }
+
+    private boolean isStale() {
+      if (this.finished) {
+        return true;
+      }
+      final ConnectionSession bound = this.boundSession;
+      return bound != null && bound != PoolEntry.this.session;
+    }
+
+    @Override
+    public void changeState(PoolEntryState state) {
+      if (isStale()) {
+        LOGGER.debug(
+            "[{}]: ignore changeState({}) from a stale view", PoolEntry.this.identity, state);
+        return;
+      }
+      PoolEntry.this.changeState(state);
+    }
+
+    @Override
+    public Metadata metadata() {
+      return PoolEntry.this.metadata;
+    }
+
+    @Override
+    public PoolEntryState state() {
+      return PoolEntry.this.state;
+    }
+
+    @Override
+    public IProtoClient client() {
+      return PoolEntry.this.client;
+    }
+
+    @Override
+    public void reconnect() {
+      final ConnectionSession s = this.boundSession;
+      if (s == null || isStale()) {
+        LOGGER.debug(
+            "[{}]: ignore reconnect() from a stale or unbound view", PoolEntry.this.identity);
+        return;
+      }
+      s.reconnect(null);
+    }
+
+    @Override
+    public void emit(Consumer<PoolEventListener> action) {
+      if (isStale()) {
+        return;
+      }
+      PoolEntry.this.emit(action);
     }
   }
 
   /** {@link PoolEntry} metrics. */
-  static class PoolEntryMetrics {
-
-    static final String POOL_HEARTBEAT_SUCCESS_METRIC = "pool.heartbeat.success";
-    static final String POOL_HEARTBEAT_SUCCESS_METRIC_DESC =
-        "Total count of successful heartbeat ping requests";
-
-    /** Count of successful heartbeat ping requests. */
-    private final Counter heartbeatSuccess;
-
-    static final String POOL_HEARTBEAT_ERRORS_METRIC = "pool.heartbeat.errors";
-    static final String POOL_HEARTBEAT_ERRORS_METRIC_DESC =
-        "Total count of failed heartbeat ping requests";
-
-    /** Count of failed heartbeat ping requests. */
-    private final Counter heartbeatErrors;
-
-    static final String POOL_HEARTBEAT_TIME_METRIC = "pool.heartbeat.time";
-    static final String POOL_HEARTBEAT_TIME_METRIC_DESC = "Time of ping request";
-
-    /** Time of ping request. */
-    private final LongTaskTimer heartbeatTime;
+  static class PoolEntryMetrics implements ConnectionMetrics {
 
     static final String POOL_CONNECT_SUCCESS_METRIC = "pool.connect.success";
     static final String POOL_CONNECT_SUCCESS_METRIC_DESC = "Total count of succeeded connects";
@@ -603,21 +628,6 @@ final class PoolEntry {
 
     public PoolEntryMetrics(MeterRegistry registry) {
 
-      this.heartbeatSuccess =
-          Counter.builder(POOL_HEARTBEAT_SUCCESS_METRIC)
-              .description(POOL_HEARTBEAT_SUCCESS_METRIC_DESC)
-              .register(registry);
-
-      this.heartbeatErrors =
-          Counter.builder(POOL_HEARTBEAT_ERRORS_METRIC)
-              .description(POOL_HEARTBEAT_ERRORS_METRIC_DESC)
-              .register(registry);
-
-      this.heartbeatTime =
-          LongTaskTimer.builder(POOL_HEARTBEAT_TIME_METRIC)
-              .description(POOL_HEARTBEAT_TIME_METRIC_DESC)
-              .register(registry);
-
       this.poolConnectSuccess =
           Counter.builder(POOL_CONNECT_SUCCESS_METRIC)
               .description(POOL_CONNECT_SUCCESS_METRIC_DESC)
@@ -634,33 +644,24 @@ final class PoolEntry {
               .register(registry);
     }
 
-    /**
-     * Increment {@link #poolConnectSuccess} if exception is null and increment {@link
-     * #poolConnectErrors} if exception is not null.
-     */
-    private void incrementPoolConnectMetrics(Throwable exception) {
-      if (exception != null) {
-        this.poolConnectErrors.increment();
-      } else {
-        this.poolConnectSuccess.increment();
-      }
+    @Override
+    public LongTaskTimer.Sample startConnectTimer() {
+      return this.poolConnectTime.start();
     }
 
-    /**
-     * Increments heartbeat related metrics.
-     *
-     * @param fail if ping is failed then this value is 1, otherwise this value is 0.
-     */
-    private static void incrementHeartbeatMetrics(PoolEntryMetrics metrics, int fail) {
-      if (metrics == null) {
-        return;
-      }
+    @Override
+    public void stopConnectTimer(LongTaskTimer.Sample sample) {
+      stopTimer(sample);
+    }
 
-      if (fail != 0) {
-        metrics.heartbeatErrors.increment();
-      } else {
-        metrics.heartbeatSuccess.increment();
-      }
+    @Override
+    public void connectSucceeded() {
+      this.poolConnectSuccess.increment();
+    }
+
+    @Override
+    public void connectFailed(Throwable cause) {
+      this.poolConnectErrors.increment();
     }
 
     /**
