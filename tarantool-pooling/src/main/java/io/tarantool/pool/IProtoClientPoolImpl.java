@@ -30,6 +30,10 @@ import io.tarantool.core.connection.ConnectionFactory;
 import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.pool.PoolEntry.PoolEntryMetrics;
+import io.tarantool.pool.availability.AvailabilityPolicy;
+import io.tarantool.pool.availability.Metadata;
+import io.tarantool.pool.availability.heartbeat.DefaultAvailabilityPolicy;
+import io.tarantool.pool.availability.heartbeat.DefaultNoopAvailabilityPolicy;
 import io.tarantool.pool.exceptions.PoolClosedException;
 import io.tarantool.pool.exceptions.PoolException;
 
@@ -97,8 +101,12 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
   /** Flag switching graceful shutdown handling. */
   private final boolean gracefulShutdown;
 
-  /** Options for enabling and tuning heartbeats. */
-  private final HeartbeatOpts heartbeatOpts;
+  /**
+   * The default availability policy of the connections. It is used for the groups that do not set
+   * their own policy: the heartbeat policy if the heartbeat options are set, otherwise the policy
+   * that never changes the availability.
+   */
+  private final AvailabilityPolicy availabilityPolicy;
 
   /** Options for tuning watchers in connections. */
   private final WatcherOptions watcherOpts;
@@ -334,7 +342,10 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
     this.reconnectAfter = 1_000L;
     this.isClosed = new AtomicBoolean(false);
     this.gracefulShutdown = gracefulShutdown;
-    this.heartbeatOpts = heartbeatOpts;
+    this.availabilityPolicy =
+        heartbeatOpts == null
+            ? new DefaultNoopAvailabilityPolicy()
+            : new DefaultAvailabilityPolicy(heartbeatOpts);
     this.connectionStatistics = new ConnectionStatistics();
     this.watcherOpts = watcherOpts;
     this.metricsRegistry = metricsRegistry;
@@ -348,9 +359,16 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
 
   @Override
   public void setGroups(List<InstanceConnectionGroup> clientGroups) {
+    if (isClosed.get()) {
+      throw new PoolClosedException("Pool is already closed!");
+    }
+
     Map<String, Boolean> actualTags = new HashMap<>();
     int newTotal = 0;
     synchronized (connectionPoolLock) {
+      if (isClosed.get()) {
+        throw new PoolClosedException("Pool is already closed!");
+      }
       for (InstanceConnectionGroup group : clientGroups) {
         String tag = group.getTag();
         int size = group.getSize();
@@ -508,7 +526,7 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
   public void forEach(Consumer<IProtoClient> action) {
     for (List<PoolEntry> group : entries.values()) {
       for (PoolEntry entry : group) {
-        action.accept(entry.getClient());
+        action.accept(entry.client());
       }
     }
   }
@@ -531,12 +549,13 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
           new PoolEntry(
               factory,
               timerResource.get(),
-              group,
-              connects.size(),
+              new Metadata(group, connects.size()) {},
               gracefulShutdown,
               connectTimeout,
               reconnectAfter,
-              heartbeatOpts,
+              group.getAvailabilityPolicy() != null
+                  ? group.getAvailabilityPolicy()
+                  : this.availabilityPolicy,
               watcherOpts,
               this.connectionStatistics,
               metricsRegistry,
@@ -571,7 +590,6 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
     for (int i = connects.size() - 1; i >= count; i--) {
       PoolEntry entry = connects.remove(i);
       if (entry != null) {
-        entry.unlock();
         entry.close();
       }
     }
