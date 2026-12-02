@@ -1104,7 +1104,7 @@ Tarantool.</p>
 </span></code></pre></div>
 <p>Далее группа добавляется в <code>TarantoolCrudClientBuilder</code> или <code>TarantoolBoxClientBuilder</code>:</p>
 <div class="language-java highlight"><pre><span></span><code><span id="__spanz-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="kd">final</span><span class="w"> </span><span class="n">TarantoolCrudClient</span><span class="w"> </span><span class="n">crudClient</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TarantoolFactory</span><span class="p">.</span><span class="na">crud</span><span class="p">()</span>
-</span><span id="__spanz-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="w">    </span><span class="p">.</span><span class="na">withGroups</span><span class="p">(</span><span class="n">Arrays</span><span class="p">.</span><span class="na">asList</span><span class="p">(</span><span class="n">connectionGroup</span><span class="p">))</span>
+</span><span id="__spanz-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="w">    </span><span class="p">.</span><span class="na">withConnectionGroups</span><span class="p">(</span><span class="n">Arrays</span><span class="p">.</span><span class="na">asList</span><span class="p">(</span><span class="n">connectionGroup</span><span class="p">))</span>
 </span><span id="__spanz-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a><span class="w">    </span><span class="p">.</span><span class="na">build</span><span class="p">();</span>
 </span></code></pre></div>
 </article>

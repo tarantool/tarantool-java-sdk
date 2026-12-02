@@ -74,7 +74,7 @@ public class TarantoolDBClusterConnectionTJSDKExample
 
     // Create crud client instance and connect to routers
     // Two connection groups with different users in one client instance
-    return crudClientBuilder.withGroups(connectionGroupsList).build();
+    return crudClientBuilder.withConnectionGroups(connectionGroupsList).build();
   }
 }
 

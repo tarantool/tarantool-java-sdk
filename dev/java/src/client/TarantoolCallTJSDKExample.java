@@ -73,7 +73,7 @@ public class TarantoolCallTJSDKExample extends TarantoolCallEvalAbstractExample 
             .withSize(3)
             .build();
 
-    return TarantoolFactory.box().withGroups(Collections.singletonList(connectionGroup)).build();
+    return TarantoolFactory.box().withConnectionGroups(Collections.singletonList(connectionGroup)).build();
   }
 }
 
