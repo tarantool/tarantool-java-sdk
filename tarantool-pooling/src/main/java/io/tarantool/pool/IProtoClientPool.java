@@ -32,7 +32,7 @@ import io.tarantool.pool.exceptions.PoolClosedException;
  *
  * @author <a href="https://github.com/bitgorbovsky">Ivan Bannikov</a>
  */
-public interface IProtoClientPool {
+public interface IProtoClientPool extends AutoCloseable {
 
   /**
    * Sets new instance groups configuration for pool.
@@ -115,6 +115,7 @@ public interface IProtoClientPool {
    *
    * @throws Exception the exception
    */
+  @Override
   void close() throws Exception;
 
   /**
