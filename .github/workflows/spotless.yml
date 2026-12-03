@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [ master ]
+    branches: [ 2.x/master ]
     paths:
       - '**/*.java'
       - 'pom.xml'
@@ -14,7 +14,7 @@ on:
       - '**/src/main/resources/**'
       - '**/src/test/resources/**'
   pull_request:
-    branches: [ master ]
+    branches: [ 2.x/master ]
     paths:
       - '**/*.java'
       - 'pom.xml'
