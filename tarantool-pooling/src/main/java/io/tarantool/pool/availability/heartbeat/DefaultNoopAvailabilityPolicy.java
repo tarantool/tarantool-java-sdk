@@ -19,8 +19,9 @@ import io.tarantool.pool.PoolEntryView;
 import io.tarantool.pool.availability.AvailabilityPolicy;
 
 /**
- * A policy that neither checks nor modifies the connection availability state for the load
- * balancer. The initial state is always {@link HeartbeatConstants#ACTIVE_STATE}.
+ * A policy that never checks the connection: the connection is always available for the load
+ * balancer while it is connected. The initial state is {@link HeartbeatConstants#ACTIVE_STATE}, and
+ * the same state is set every time the policy is started (after a reconnect).
  */
 public class DefaultNoopAvailabilityPolicy implements AvailabilityPolicy {
 
@@ -47,6 +48,9 @@ public class DefaultNoopAvailabilityPolicy implements AvailabilityPolicy {
         "[{}/{}][Noop policy]: started",
         view.metadata().settings().getTag(),
         view.metadata().index());
+    // After a reconnect the connection is hidden from the load balancer by the library, so the
+    // policy must make it available again, as required by AvailabilityPolicy#start.
+    view.changeState(HeartbeatConstants.ACTIVE_STATE);
     return CompletableFuture.completedFuture(null);
   }
 

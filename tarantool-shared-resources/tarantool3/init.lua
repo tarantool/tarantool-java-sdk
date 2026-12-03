@@ -108,6 +108,14 @@ function pipe(stopper, from, to, convertor)
     end
 end
 
+-- Stoppers of the active proxy connections. Setting `active = true` makes both
+-- pipes of a connection finish: the proxy closes its sockets, so the client
+-- sees a closed connection while the node itself keeps working.
+-- The table is global on purpose (like `pipe_lock`): this script is also executed
+-- on the nodes of Tarantool 2 after server.lua, which has already started the
+-- proxies, and must see the same connections.
+proxy_connections = proxy_connections or {}
+
 -- Makes socket handler for generic proxy. It accepts two callbacks - one for
 -- handling data transmitting from client ot server, the second one is for data
 -- transmitting from server to client.  It allows perform different kind of
@@ -116,6 +124,7 @@ end
 function create_proxy(client2srv, srv2client)
     return function(client)
         local stopper = { active = false }
+        proxy_connections[stopper] = true
         local proxy = socket.tcp_connect('127.0.0.1', 3301)
         local p1 = fiber.create(pipe, stopper, client, proxy, client2srv)
         local p2 = fiber.create(pipe, stopper, proxy, client, srv2client)
@@ -124,6 +133,7 @@ function create_proxy(client2srv, srv2client)
         p1:join()
         p2:join()
         proxy:close()
+        proxy_connections[stopper] = nil
     end
 end
 
@@ -264,6 +274,17 @@ end
 
 function lock_pipe(flag)
     pipe_lock = flag
+end
+
+-- Closes all the connections that go through the proxies (ports 3304-3306)
+-- without touching the node itself. Returns the count of the dropped ones.
+function drop_proxy_connections()
+    local count = 0
+    for stopper in pairs(proxy_connections) do
+        stopper.active = true
+        count = count + 1
+    end
+    return count
 end
 
 function stuck()
