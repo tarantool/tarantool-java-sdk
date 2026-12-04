@@ -16,8 +16,6 @@
   <packaging>jar</packaging>
 
   <properties>
-    <!-- Recommended Java version is 25, minimal version is 17 -->
-    <maven.compiler.release>17</maven.compiler.release>
     <spring.boot.version>4.0.9</spring.boot.version>
     <!--spring-data-keyvalue has not published a 4.0.9 release; pin to 4.0.8,
         the latest matching artifact on Maven Central-->

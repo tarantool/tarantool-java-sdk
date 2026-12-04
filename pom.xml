@@ -75,8 +75,7 @@
     <javadoc.plugin.version>3.12.0</javadoc.plugin.version>
     <logging.config>${project.basedir}/src/test/resources/logback-test.xml</logging.config>
     <logging.logLevel>debug</logging.logLevel>
-    <maven.compiler.source>8</maven.compiler.source>
-    <maven.compiler.target>8</maven.compiler.target>
+    <maven.compiler.release>25</maven.compiler.release>
     <slf4j.api.version>2.0.20</slf4j.api.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -150,7 +149,7 @@
                   <version>[3.9.11,)</version>
                 </requireMavenVersion>
                 <requireJavaVersion>
-                  <version>1.8</version>
+                  <version>25</version>
                 </requireJavaVersion>
               </rules>
             </configuration>
@@ -255,7 +254,7 @@
           <author>false</author>
           <keywords>true</keywords>
           <show>private</show>
-          <source>17</source>
+          <source>${maven.compiler.release}</source>
         </configuration>
       </plugin>
       <plugin>

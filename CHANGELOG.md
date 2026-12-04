@@ -20,6 +20,7 @@
   - tarantool-spring-data-33
   - tarantool-spring-data-34
   - tarantool-spring-data-35
+- Bumped minimal java version of project to Java 25.
 
 ### Bug fixes
 
