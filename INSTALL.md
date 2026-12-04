@@ -4,7 +4,7 @@ This guide provides instructions for installing and building the Tarantool Java 
 
 ## Prerequisites
 
-- Java 8 or higher
+- Java 25 or higher
 - Maven 3.9.11 or higher (for Maven builds)
 - Git (for cloning the repository)
 
@@ -205,7 +205,7 @@ After installation, you can verify that the libraries are properly installed by 
 
 If you encounter issues during installation:
 
-1. Ensure you have the required Java version (8 or higher)
+1. Ensure you have the required Java version (25 or higher)
 2. Check that Maven is properly configured
 3. Verify that you have sufficient disk space and permissions
 4. Clean your local repository cache if needed:

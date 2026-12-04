@@ -22,7 +22,6 @@
   </modules>
 
   <properties>
-    <!--require Java 8+-->
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.5.32</logback.version>
     <junit.version>5.14.4</junit.version>

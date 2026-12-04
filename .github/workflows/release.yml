@@ -32,11 +32,11 @@ jobs:
           fi
           echo "Tag '$TAG' is valid"
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '25'
           cache: 'maven'
           server-id: central
           server-username: MAVEN_USERNAME
