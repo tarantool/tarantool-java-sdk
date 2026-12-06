@@ -150,9 +150,9 @@ abstract class TarantoolClientImpl implements TarantoolClient {
             handlers,
             useTupleExtension,
             poolEventListener);
-    pool.setGroups(groups);
     pool.setConnectTimeout(connectTimeout);
     pool.setReconnectAfter(reconnectAfter);
+    pool.setGroups(groups);
 
     Constructor<? extends TarantoolBalancer> constructor =
         balancerClass.getConstructor(IProtoClientPool.class);
