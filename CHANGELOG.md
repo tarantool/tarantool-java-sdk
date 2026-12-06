@@ -18,6 +18,8 @@
 
 - Fixed an issue where the initial delay was equal to the ping interval, preventing the heartbeat
   from starting immediately upon launch
+- Fixed a bug where the connectTimeout and reconnectAfter parameters
+  were not passed to PoolEntry.
 
 ### Core
 
