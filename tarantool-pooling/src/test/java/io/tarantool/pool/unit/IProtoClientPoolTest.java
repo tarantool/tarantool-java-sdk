@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +47,7 @@ import io.tarantool.pool.IProtoClientPool;
 import io.tarantool.pool.IProtoClientPoolImpl;
 import io.tarantool.pool.InstanceConnectionGroup;
 import io.tarantool.pool.PoolEntryView;
+import io.tarantool.pool.PoolEventListener;
 import io.tarantool.pool.exceptions.PoolClosedException;
 import io.tarantool.pool.support.ScriptedPolicy;
 
@@ -600,6 +602,45 @@ public class IProtoClientPoolTest {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(e);
+    }
+  }
+
+  @Test
+  public void testEagerGroupConnectsWithoutGet() throws Exception {
+    final List<String> failedEntries = new CopyOnWriteArrayList<>();
+    final PoolEventListener listener =
+        new PoolEventListener() {
+          @Override
+          public void onConnectionFailed(String tag, int index, Throwable throwable) {
+            failedEntries.add(tag + "/" + index);
+          }
+        };
+
+    try (IProtoClientPool eagerPool =
+        new IProtoClientPoolImpl(
+            factory,
+            ManagedResource.owned(new HashedWheelTimer(), Timer::stop),
+            true,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            listener)) {
+      eagerPool.setGroups(
+          Arrays.asList(
+              builder("eager", UNREACHABLE_HOST, UNREACHABLE_PORT, 2).eager().build(),
+              builder("lazy", UNREACHABLE_HOST, UNREACHABLE_PORT, 2).build()));
+
+      waitFor(
+          () ->
+              Assertions.assertTrue(
+                  failedEntries.containsAll(Arrays.asList("eager/0", "eager/1")),
+                  "The eager group must connect without get()"));
+      Assertions.assertTrue(
+          failedEntries.stream().noneMatch(entry -> entry.startsWith("lazy/")),
+          "The lazy group must not connect until get()");
     }
   }
 }
