@@ -98,6 +98,12 @@ public final class InstanceConnectionGroup {
   private String tag;
 
   /**
+   * A parameter that determines whether to make a connection lazily on the first request or to
+   * connect immediately upon creation.
+   */
+  private final boolean isLazy;
+
+  /**
    * Creates new {@link InstanceConnectionGroup} object with passed arguments.
    *
    * @param host {@link #host}
@@ -108,6 +114,7 @@ public final class InstanceConnectionGroup {
    * @param password {@link #password}
    * @param authType {@link #authType}
    * @param flushConsolidationHandler {@link #flushConsolidationHandler}
+   * @param isLazy {@link InstanceConnectionGroup#isLazy}
    * @throws IllegalArgumentException when {@code "guest"} password is not empty or password of
    *     other users is empty
    */
@@ -120,7 +127,8 @@ public final class InstanceConnectionGroup {
       String password,
       AuthType authType,
       FlushConsolidationHandler flushConsolidationHandler,
-      AvailabilityPolicy availabilityPolicy)
+      AvailabilityPolicy availabilityPolicy,
+      boolean isLazy)
       throws IllegalArgumentException {
     if (user != null && user.equals("guest")) {
       user = null;
@@ -138,6 +146,7 @@ public final class InstanceConnectionGroup {
     this.address = new InetSocketAddress(host, port);
     this.flushConsolidationHandler = flushConsolidationHandler;
     this.availabilityPolicy = availabilityPolicy;
+    this.isLazy = isLazy;
   }
 
   /**
@@ -247,6 +256,13 @@ public final class InstanceConnectionGroup {
     return availabilityPolicy;
   }
 
+  /**
+   * @see #isLazy
+   */
+  public boolean isLazy() {
+    return this.isLazy;
+  }
+
   /** Builder of {@link InstanceConnectionGroup} class. */
   public static class Builder {
 
@@ -292,6 +308,11 @@ public final class InstanceConnectionGroup {
      * @see AvailabilityPolicy
      */
     private AvailabilityPolicy availabilityPolicy;
+
+    /**
+     * @see InstanceConnectionGroup#isLazy
+     */
+    private boolean isLazy = true;
 
     /** Constructor of {@link Builder}. */
     private Builder() {}
@@ -466,6 +487,32 @@ public final class InstanceConnectionGroup {
     }
 
     /**
+     * Sets the {@link InstanceConnectionGroup#isLazy} parameter to {@code true}. This means that a
+     * connection attempt will be made lazily on the first access, rather than immediately upon
+     * creation.
+     *
+     * @see InstanceConnectionGroup#isLazy
+     * @see #isLazy
+     */
+    public Builder lazy() {
+      this.isLazy = true;
+      return this;
+    }
+
+    /**
+     * Sets the {@link InstanceConnectionGroup#isLazy} parameter to {@code false}. This means that a
+     * connection attempt will be made immediately upon connection creation, rather than on the
+     * first attempt.
+     *
+     * @see InstanceConnectionGroup#isLazy
+     * @see #isLazy
+     */
+    public Builder eager() {
+      this.isLazy = false;
+      return this;
+    }
+
+    /**
      * Builds {@link InstanceConnectionGroup} object.
      *
      * @return {@link InstanceConnectionGroup} object.
@@ -481,7 +528,8 @@ public final class InstanceConnectionGroup {
           this.password,
           this.authType,
           this.flushConsolidationHandler,
-          this.availabilityPolicy);
+          this.availabilityPolicy,
+          this.isLazy);
     }
   }
 }

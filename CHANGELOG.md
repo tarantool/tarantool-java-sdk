@@ -18,6 +18,10 @@
 - `TarantoolDataGridClientBuilder.withGroups(...)`, `TarantoolDataGridClientBuilder.getGroups()` are
   deprecated now. Use `TarantoolDataGridClientBuilder.withConnectionGroups(...)`,
   `TarantoolDataGridClientBuilder.getConnectionGroups()` instead.
+- Added `isLazy` parameter. The `isLazy` parameter has been added to the
+  `InstanceConnectionGroup.java` class, which determines whether connections should be immediately
+  after initialization or not. The methods `InstanceConnectionGroup#eager()` and
+  `InstanceConnectionGroup#lazy()` allow to specify the desired usage.
 
 ### Bug fixes
 

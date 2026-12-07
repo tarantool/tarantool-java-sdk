@@ -364,6 +364,7 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
     }
 
     Map<String, Boolean> actualTags = new HashMap<>();
+    List<PoolEntry> eager = new ArrayList<>();
     int newTotal = 0;
     synchronized (connectionPoolLock) {
       if (isClosed.get()) {
@@ -383,6 +384,9 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
 
         expandGroup(connects, group);
         shrinkGroup(connects, size);
+        if (!group.isLazy()) {
+          eager.addAll(connects);
+        }
       }
       for (String tag : groups.keySet()) {
         if (!actualTags.containsKey(tag)) {
@@ -393,6 +397,7 @@ public class IProtoClientPoolImpl implements IProtoClientPool {
       }
       this.connectionStatistics.setTotal(newTotal);
     }
+    eager.forEach(PoolEntry::connect);
   }
 
   @Override
