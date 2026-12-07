@@ -91,7 +91,7 @@ public class TarantoolCrudConfigurationTest extends GenericTarantoolConfiguratio
     assertEquals(properties.getUserName(), crudClientBuilder.getUser());
     assertEquals(properties.getPort(), crudClientBuilder.getPort());
     assertEquals(properties.getEventLoopThreadsCount(), crudClientBuilder.getnThreads());
-    assertEquals(properties.getBalancerClass(), crudClientBuilder.getBalancerClass());
+    assertEquals(properties.getBalancerMode().toFactory(), crudClientBuilder.balancerFactory());
     assertEquals(properties.isGracefulShutdownEnabled(), crudClientBuilder.isGracefulShutdown());
     assertEquals(properties.getConnectTimeout(), crudClientBuilder.getConnectTimeout());
     assertEquals(properties.getReconnectAfter(), crudClientBuilder.getReconnectAfter());

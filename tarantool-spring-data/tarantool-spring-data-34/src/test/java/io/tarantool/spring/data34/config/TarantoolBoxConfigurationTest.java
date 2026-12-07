@@ -87,7 +87,8 @@ public class TarantoolBoxConfigurationTest extends GenericTarantoolConfiguration
     Assertions.assertEquals(properties.getUserName(), boxClientBuilder.getUser());
     Assertions.assertEquals(properties.getPort(), boxClientBuilder.getPort());
     Assertions.assertEquals(properties.getEventLoopThreadsCount(), boxClientBuilder.getnThreads());
-    Assertions.assertEquals(properties.getBalancerClass(), boxClientBuilder.getBalancerClass());
+    Assertions.assertEquals(
+        properties.getBalancerMode().toFactory(), boxClientBuilder.balancerFactory());
     Assertions.assertEquals(
         properties.isGracefulShutdownEnabled(), boxClientBuilder.isGracefulShutdown());
     Assertions.assertEquals(properties.getConnectTimeout(), boxClientBuilder.getConnectTimeout());

@@ -5,10 +5,10 @@
 
 package io.tarantool.client.factory;
 
-import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
@@ -16,6 +16,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.util.Timer;
 
 import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.balancer.TarantoolBalancerCtx;
 import io.tarantool.client.TarantoolVersion;
 import io.tarantool.client.box.TarantoolBoxClient;
 import io.tarantool.client.box.TarantoolBoxSpace;
@@ -82,7 +83,7 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
    * @param gracefulShutdown If {@code true}, then <a
    *     href="https://www.tarantool.io/en/doc/latest/dev_guide/internals/iproto/graceful_shutdown/">graceful
    *     shutdown</a> protocol is used.
-   * @param balancerClass default type of {@link TarantoolBalancer} used in client.
+   * @param balancerFactory factory to create {@link TarantoolBalancer} instance.
    * @param heartbeatOpts if specified, heartbeat facility will be run with the passed {@link
    *     HeartbeatOpts options}.
    * @param watcherOpts if specified, watchers facility use passed {@link WatcherOptions options}.
@@ -94,16 +95,6 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
    *     schema version.
    * @param sslContext SslContext with settings for establishing SSL/TLS connection between
    *     Tarantool.
-   * @throws NoSuchMethodException if a matching method is not found.
-   * @throws IllegalArgumentException if the number of actual and formal parameters differ; if an
-   *     unwrapping conversion for primitive arguments fails; or if, after possible unwrapping, a
-   *     parameter value cannot be converted to the corresponding formal parameter type by a method
-   *     invocation conversion; if this constructor pertains to an enum type.
-   * @throws InstantiationException if the class that declares the underlying constructor represents
-   *     an abstract class.
-   * @throws InvocationTargetException if the underlying constructor throws an exception.
-   * @throws IllegalAccessException if this {@code Constructor} object is enforcing Java language
-   *     access control and the underlying constructor is inaccessible.
    */
   TarantoolBoxClientImpl(
       List<InstanceConnectionGroup> groups,
@@ -113,7 +104,7 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
       boolean fetchSchema,
       boolean ignoreOldSchemaVersion,
       boolean gracefulShutdown,
-      Class<? extends TarantoolBalancer> balancerClass,
+      Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory,
       HeartbeatOpts heartbeatOpts,
       WatcherOptions watcherOpts,
       long connectTimeout,
@@ -122,18 +113,14 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
       TripleConsumer<String, Integer, IProtoResponse> ignoredPacketsHandler,
       Handlers handlers,
       SslContext sslContext,
-      PoolEventListener poolEventListener)
-      throws InvocationTargetException,
-          NoSuchMethodException,
-          InstantiationException,
-          IllegalAccessException {
+      PoolEventListener poolEventListener) {
     super(
         groups,
         channelOptions,
         nThreads,
         timerResource,
         gracefulShutdown,
-        balancerClass,
+        balancerFactory,
         heartbeatOpts,
         watcherOpts,
         connectTimeout,

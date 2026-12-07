@@ -74,17 +74,64 @@ title: Балансировка
 
 ```java
 final TarantoolCrudClient crudClient = TarantoolFactory.crud()
-    .withBalancerClass(TarantoolRoundRobinBalancer.class)
+    .withBalancer(ctx -> new TarantoolRoundRobinBalancer(ctx.pool()))
     //... прочие настройки
     .build();
 ```
+
+Метод `withBalancer(...)` принимает фабрику балансировщика — функцию, которая создаёт экземпляр
+`TarantoolBalancer`. Фабрика вызывается один раз, при создании клиента, и получает контекст
+`TarantoolBalancerCtx`, из которого доступны пул соединений (`ctx.pool()`) и таймер
+(`ctx.timer()`).
+
+Если нужен один из встроенных балансировщиков, воспользуйтесь готовой фабрикой
+`TarantoolBalancer.factoryOf(...)`:
+
+```java
+final TarantoolCrudClient crudClient = TarantoolFactory.crud()
+    .withBalancer(TarantoolBalancer.factoryOf(TarantoolRoundRobinBalancer.class))
+    //... прочие настройки
+    .build();
+```
+
+???+ warning "Устаревший метод"
+
+    Метод `withBalancerClass(...)`, принимающий класс балансировщика, устарел. Он умеет работать
+    только с классами, у которых есть публичный конструктор с единственным аргументом
+    `IProtoClientPool`, и поэтому не позволяет задать конструктор с другим набором параметров.
+    Используйте `withBalancer(...)`.
 
 ### Пользовательские балансировщики
 
 Для того чтобы использовать свой балансировщик, создайте класс, реализующий интерфейс
 `TarantoolBalancer`.
 
-???+ warning "Важно"
+С фабрикой балансировщика класс может иметь любой конструктор — фабрика вызывает его при создании
+клиента:
 
-    Пользовательский класс, реализующий `TarantoolBalancer`, должен иметь конструктор по умолчанию 
-    и конструктор с сигнатурой `public <constructorName>(IProtoClientPool pool) {...}`.
+```java
+final class MyBalancer implements TarantoolBalancer {
+
+  private final IProtoClientPool pool;
+  private final Timer timer;
+
+  MyBalancer(IProtoClientPool pool, Timer timer) {
+    this.pool = pool;
+    this.timer = timer;
+  }
+
+  //... реализация интерфейса
+}
+
+final TarantoolCrudClient crudClient = TarantoolFactory.crud()
+    .withBalancer(ctx -> new MyBalancer(ctx.pool(), ctx.timer()))
+    //... прочие настройки
+    .build();
+```
+
+???+ warning "Устаревший способ"
+
+    Если балансировщик задаётся устаревшим методом `withBalancerClass(...)`, то его класс должен
+    иметь конструктор по умолчанию и конструктор с сигнатурой
+    `public <constructorName>(IProtoClientPool pool) {...}`. Через `withBalancer(...)` это
+    ограничение снимается.

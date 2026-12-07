@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.core.type.TypeReference;
+import io.netty.util.Timer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.testcontainers.containers.tarantool.TarantoolContainer;
 import org.testcontainers.containers.utils.TarantoolContainerClientHelper;
 
+import io.tarantool.balancer.BalancerMode;
+import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.balancer.TarantoolBalancerCtx;
+import io.tarantool.balancer.TarantoolRoundRobinBalancer;
 import io.tarantool.client.BaseOptions;
 import io.tarantool.client.TarantoolClient;
 import io.tarantool.client.box.TarantoolBoxClient;
@@ -45,6 +51,7 @@ import io.tarantool.core.connection.exceptions.ConnectionClosedException;
 import io.tarantool.core.exceptions.BoxError;
 import io.tarantool.mapping.TarantoolResponse;
 import io.tarantool.mapping.Tuple;
+import io.tarantool.pool.IProtoClientPool;
 import io.tarantool.pool.exceptions.PoolClosedException;
 
 @Timeout(value = 5)
@@ -604,6 +611,64 @@ public class TarantoolClientTest extends BaseTest {
       space.insert(person).join();
     } catch (CompletionException exception) {
       assertEquals(BoxError.class, exception.getCause().getClass());
+    }
+  }
+
+  @Test
+  void testCustomBalancerFactory() throws Exception {
+    try (final TarantoolBoxClient testClient =
+        TarantoolFactory.box()
+            .withUser(API_USER)
+            .withPassword(CREDS.get(API_USER))
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .withBalancer(ctx -> new TarantoolRoundRobinBalancer(ctx.pool()))
+            .build()) {
+      Assertions.assertInstanceOf(TarantoolRoundRobinBalancer.class, testClient.getBalancer());
+      Assertions.assertSame(testClient.getPool(), testClient.getBalancer().getPool());
+    }
+  }
+
+  @Test
+  void testBalancerClassFactory() throws Exception {
+    try (final TarantoolBoxClient testClient =
+        TarantoolFactory.box()
+            .withUser(API_USER)
+            .withPassword(CREDS.get(API_USER))
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .withBalancerClass(TarantoolRoundRobinBalancer.class)
+            .build()) {
+      Assertions.assertInstanceOf(TarantoolRoundRobinBalancer.class, testClient.getBalancer());
+      Assertions.assertSame(testClient.getPool(), testClient.getBalancer().getPool());
+    }
+  }
+
+  @Test
+  void testBalancerModeFactory() throws Exception {
+    try (final TarantoolBoxClient testClient =
+        TarantoolFactory.box()
+            .withUser(API_USER)
+            .withPassword(CREDS.get(API_USER))
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .build()) {
+      final TarantoolBalancerCtx ctx =
+          new TarantoolBalancerCtx() {
+            @Override
+            public IProtoClientPool pool() {
+              return testClient.getPool();
+            }
+
+            @Override
+            public Timer timer() {
+              return null;
+            }
+          };
+
+      final TarantoolBalancer balancer = BalancerMode.ROUND_ROBIN.toFactory().apply(ctx);
+      Assertions.assertInstanceOf(TarantoolRoundRobinBalancer.class, balancer);
+      Assertions.assertSame(testClient.getPool(), balancer.getPool());
     }
   }
 }

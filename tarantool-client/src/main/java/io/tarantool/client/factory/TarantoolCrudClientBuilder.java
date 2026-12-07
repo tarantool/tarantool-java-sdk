@@ -9,6 +9,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
@@ -17,7 +19,6 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.util.HashedWheelTimer;
 import io.netty.util.Timer;
 
-import static io.tarantool.balancer.TarantoolBalancer.DEFAULT_BALANCER_CLASS;
 import static io.tarantool.client.TarantoolClient.DEFAULT_CONNECTION_THREADS_NUMBER;
 import static io.tarantool.client.TarantoolClient.DEFAULT_CONNECTION_TIMEOUT;
 import static io.tarantool.client.TarantoolClient.DEFAULT_GRACEFUL_SHUTDOWN;
@@ -30,6 +31,7 @@ import static io.tarantool.pool.InstanceConnectionGroup.DEFAULT_CONNECTION_NUMBE
 import static io.tarantool.pool.InstanceConnectionGroup.DEFAULT_HOST;
 import static io.tarantool.pool.InstanceConnectionGroup.DEFAULT_PORT;
 import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.balancer.TarantoolBalancerCtx;
 import io.tarantool.client.crud.TarantoolCrudClient;
 import io.tarantool.core.ManagedResource;
 import io.tarantool.core.WatcherOptions;
@@ -95,8 +97,15 @@ public class TarantoolCrudClientBuilder {
    */
   private boolean useTupleExtension = false;
 
-  /** Default type of {@link TarantoolBalancer} used in client. */
-  private Class<? extends TarantoolBalancer> balancerClass = DEFAULT_BALANCER_CLASS;
+  /**
+   * Type of {@link TarantoolBalancer} used in client.
+   *
+   * <p><i><b>Default</b></i>: {@code null} — the balancer class is unknown until the {@link
+   * #balancerFactory} is set.
+   *
+   * @deprecated use {@link #balancerFactory} instead.
+   */
+  private Class<? extends TarantoolBalancer> balancerClass;
 
   /**
    * If specified, heartbeat facility will be run with the passed {@link HeartbeatOpts options}.
@@ -150,6 +159,10 @@ public class TarantoolCrudClientBuilder {
   private PoolEventListener poolEventListener;
 
   private Handlers handlers;
+
+  /** Factory to create balancer instance. */
+  private Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory =
+      TarantoolBalancer.DEFAULT_BALANCER_FACTORY;
 
   public Map<ChannelOption<?>, Object> getOptions() {
     return options;
@@ -241,10 +254,21 @@ public class TarantoolCrudClientBuilder {
   /**
    * Getter for {@link #balancerClass}.
    *
-   * @return {@link Class} of {@link io.tarantool.balancer.BalancerMode}.
+   * @return {@link Class} of the balancer, or {@code null} if a custom balancer factory was
+   *     configured via {@link #withBalancer(Function)}.
+   * @deprecated use {@link #balancerFactory()} instead.
    */
   public Class<? extends TarantoolBalancer> getBalancerClass() {
     return balancerClass;
+  }
+
+  /**
+   * Returns balancer factory.
+   *
+   * @return never null.
+   */
+  public Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory() {
+    return balancerFactory;
   }
 
   /**
@@ -635,13 +659,29 @@ public class TarantoolCrudClientBuilder {
    *
    * @param balancerClass see {@link #balancerClass} field.
    * @return {@link TarantoolCrudClientBuilder} object.
+   * @deprecated use {@link #withBalancer(Function)} instead.
    */
   public TarantoolCrudClientBuilder withBalancerClass(
       Class<? extends TarantoolBalancer> balancerClass) {
     if (balancerClass == null) {
       throw new IllegalArgumentException("BalancerClass key can't be null");
     }
+    this.balancerFactory = TarantoolBalancer.factoryOf(balancerClass);
     this.balancerClass = balancerClass;
+    return this;
+  }
+
+  /**
+   * This method allows to specify a factory method for creating a {@link TarantoolBalancer}
+   * instance using {@link TarantoolBalancerCtx}.
+   *
+   * @param balancerFactory factory method in which the balancer instance is created
+   * @return {@link TarantoolCrudClientBuilder} object.
+   */
+  public TarantoolCrudClientBuilder withBalancer(
+      Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory) {
+    this.balancerFactory = Objects.requireNonNull(balancerFactory);
+    this.balancerClass = null;
     return this;
   }
 
@@ -847,7 +887,7 @@ public class TarantoolCrudClientBuilder {
         nThreads,
         actualTimerResource,
         gracefulShutdown,
-        balancerClass,
+        balancerFactory,
         heartbeatOpts,
         watcherOpts,
         connectTimeout,
