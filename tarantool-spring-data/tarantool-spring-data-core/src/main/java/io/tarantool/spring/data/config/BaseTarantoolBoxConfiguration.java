@@ -35,7 +35,7 @@ public class BaseTarantoolBoxConfiguration
         TarantoolFactory.box()
             .withHost(properties.getHost())
             .withPassword(properties.getPassword())
-            .withBalancerClass(properties.getBalancerClass())
+            .withBalancer(properties.getBalancerMode().toFactory())
             .withConnectTimeout(properties.getConnectTimeout())
             .withReconnectAfter(properties.getReconnectAfter())
             .withPort(properties.getPort())

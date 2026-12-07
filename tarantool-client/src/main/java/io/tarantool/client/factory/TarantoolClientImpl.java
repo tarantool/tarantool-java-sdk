@@ -5,13 +5,13 @@
 
 package io.tarantool.client.factory;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -26,6 +26,7 @@ import org.msgpack.value.ValueFactory;
 
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_OK;
 import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.balancer.TarantoolBalancerCtx;
 import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolClient;
 import io.tarantool.core.IProtoClient;
@@ -87,7 +88,7 @@ abstract class TarantoolClientImpl implements TarantoolClient {
    * @param gracefulShutdown if {@code true}, then <a
    *     href="https://www.tarantool.io/en/doc/latest/dev_guide/internals/iproto/graceful_shutdown/">graceful
    *     shutdown</a> protocol is used
-   * @param balancerClass type of {@link TarantoolBalancer} used in client
+   * @param balancerFactory factory to create {@link TarantoolBalancer} instance.
    * @param heartbeatOpts if specified, heartbeat facility will be run with the passed {@link
    *     HeartbeatOpts options}
    * @param watcherOpts if specified, watchers facility use passed {@link WatcherOptions options}
@@ -100,16 +101,6 @@ abstract class TarantoolClientImpl implements TarantoolClient {
    *     Tarantool.
    * @param useTupleExtension Use TUPLE_EXT feature if true.
    * @param poolEventListener listener that will receive pool lifecycle events.
-   * @throws NoSuchMethodException if a matching method is not found.
-   * @throws IllegalArgumentException if the number of actual and formal parameters differ; if an
-   *     unwrapping conversion for primitive arguments fails; or if, after possible unwrapping, a
-   *     parameter value cannot be converted to the corresponding formal parameter type by a method
-   *     invocation conversion; if this constructor pertains to an enum type.
-   * @throws InstantiationException if the class that declares the underlying constructor represents
-   *     an abstract class.
-   * @throws InvocationTargetException if the underlying constructor throws an exception.
-   * @throws IllegalAccessException if this {@code Constructor} object is enforcing Java language
-   *     access control and the underlying constructor is inaccessible.
    */
   @SuppressWarnings("unchecked")
   protected TarantoolClientImpl(
@@ -118,7 +109,7 @@ abstract class TarantoolClientImpl implements TarantoolClient {
       int nThreads,
       ManagedResource<Timer> timerResource,
       boolean gracefulShutdown,
-      Class<? extends TarantoolBalancer> balancerClass,
+      Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory,
       HeartbeatOpts heartbeatOpts,
       WatcherOptions watcherOpts,
       long connectTimeout,
@@ -128,11 +119,7 @@ abstract class TarantoolClientImpl implements TarantoolClient {
       Handlers handlers,
       SslContext sslContext,
       boolean useTupleExtension,
-      PoolEventListener poolEventListener)
-      throws NoSuchMethodException,
-          InvocationTargetException,
-          InstantiationException,
-          IllegalAccessException {
+      PoolEventListener poolEventListener) {
     this.metricsRegistry = metricsRegistry;
     nioEventLoopGroup = new MultiThreadIoEventLoopGroup(nThreads, NioIoHandler.newFactory());
     Bootstrap bootstrap = new Bootstrap().group(nioEventLoopGroup).channel(NioSocketChannel.class);
@@ -154,9 +141,20 @@ abstract class TarantoolClientImpl implements TarantoolClient {
     pool.setReconnectAfter(reconnectAfter);
     pool.setGroups(groups);
 
-    Constructor<? extends TarantoolBalancer> constructor =
-        balancerClass.getConstructor(IProtoClientPool.class);
-    balancer = constructor.newInstance(pool);
+    balancer =
+        Objects.requireNonNull(
+            balancerFactory.apply(
+                new TarantoolBalancerCtx() {
+                  @Override
+                  public IProtoClientPool pool() {
+                    return pool;
+                  }
+
+                  @Override
+                  public Timer timer() {
+                    return timerResource.get();
+                  }
+                }));
     this.isClosed = new AtomicBoolean(false);
   }
 

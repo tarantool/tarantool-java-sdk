@@ -74,17 +74,64 @@ To configure balancing in the client, use the `TarantoolFactory` API, for exampl
 
 ```java
 final TarantoolCrudClient crudClient = TarantoolFactory.crud()
-    .withBalancerClass(TarantoolRoundRobinBalancer.class)
+    .withBalancer(ctx -> new TarantoolRoundRobinBalancer(ctx.pool()))
     //... other settings
     .build();
 ```
+
+The `withBalancer(...)` method takes a balancer factory — a function that creates a
+`TarantoolBalancer` instance. The factory is called once, when the client is created, and receives
+a `TarantoolBalancerCtx` context that provides the connection pool (`ctx.pool()`) and the timer
+(`ctx.timer()`).
+
+If one of the built-in balancers is enough, use the ready-made `TarantoolBalancer.factoryOf(...)`
+factory:
+
+```java
+final TarantoolCrudClient crudClient = TarantoolFactory.crud()
+    .withBalancer(TarantoolBalancer.factoryOf(TarantoolRoundRobinBalancer.class))
+    //... other settings
+    .build();
+```
+
+???+ warning "Deprecated method"
+
+    The `withBalancerClass(...)` method, which takes a balancer class, is deprecated. It only works
+    with the classes having a public constructor with the single `IProtoClientPool` argument, and
+    therefore does not allow to define a constructor with another set of parameters. Use
+    `withBalancer(...)`.
 
 ### Custom Balancers
 
 To use your own balancer, create a class that implements the
 `TarantoolBalancer` interface.
 
-???+ warning "Important"
+With a balancer factory the class may have any constructor — the factory calls it when the client
+is created:
 
-    The custom class implementing `TarantoolBalancer` must have a default constructor 
-    and a constructor with the signature `public <constructorName>(IProtoClientPool pool) {...}`.
+```java
+final class MyBalancer implements TarantoolBalancer {
+
+  private final IProtoClientPool pool;
+  private final Timer timer;
+
+  MyBalancer(IProtoClientPool pool, Timer timer) {
+    this.pool = pool;
+    this.timer = timer;
+  }
+
+  //... interface implementation
+}
+
+final TarantoolCrudClient crudClient = TarantoolFactory.crud()
+    .withBalancer(ctx -> new MyBalancer(ctx.pool(), ctx.timer()))
+    //... other settings
+    .build();
+```
+
+???+ warning "Deprecated way"
+
+    If the balancer is set by the deprecated `withBalancerClass(...)` method, its class must have a
+    default constructor and a constructor with the signature
+    `public <constructorName>(IProtoClientPool pool) {...}`. This restriction does not apply to
+    `withBalancer(...)`.

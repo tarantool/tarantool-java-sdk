@@ -5,9 +5,9 @@
 
 package io.tarantool.client.factory;
 
-import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
@@ -15,6 +15,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.util.Timer;
 
 import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.balancer.TarantoolBalancerCtx;
 import io.tarantool.client.crud.TarantoolCrudClient;
 import io.tarantool.client.crud.TarantoolCrudSpace;
 import io.tarantool.client.crud.options.CrudOptions;
@@ -64,7 +65,7 @@ final class TarantoolCrudClientImpl extends TarantoolClientImpl implements Taran
    * @param nThreads see nThreads in{@link TarantoolCrudClientBuilder}.
    * @param timerResource see timerService in{@link TarantoolCrudClientBuilder}.
    * @param gracefulShutdown see gracefulShutdown in{@link TarantoolCrudClientBuilder}.
-   * @param balancerClass see balancerClass in{@link TarantoolCrudClientBuilder}.
+   * @param balancerFactory factory to create {@link TarantoolBalancer} instance.
    * @param heartbeatOpts see heartbeatOpts in{@link TarantoolCrudClientBuilder}.
    * @param watcherOpts see watcherOpts in{@link TarantoolCrudClientBuilder}.
    * @param connectTimeout see connectTimeout in{@link TarantoolCrudClientBuilder}.
@@ -74,16 +75,6 @@ final class TarantoolCrudClientImpl extends TarantoolClientImpl implements Taran
    * @param handlers see handlers in{@link TarantoolCrudClientBuilder}.
    * @param sslContext see sslContext in{@link TarantoolCrudClientBuilder}.
    * @param useTupleExtension see useTupleExtension in{@link TarantoolCrudClientBuilder}.
-   * @throws NoSuchMethodException if a matching method is not found.
-   * @throws IllegalArgumentException if the number of actual and formal parameters differ; if an
-   *     unwrapping conversion for primitive arguments fails; or if, after possible unwrapping, a
-   *     parameter value cannot be converted to the corresponding formal parameter type by a method
-   *     invocation conversion; if this constructor pertains to an enum type.
-   * @throws InstantiationException if the class that declares the underlying constructor represents
-   *     an abstract class.
-   * @throws InvocationTargetException if the underlying constructor throws an exception.
-   * @throws IllegalAccessException if this {@code Constructor} object is enforcing Java language
-   *     access control and the underlying constructor is inaccessible.
    */
   TarantoolCrudClientImpl(
       List<InstanceConnectionGroup> groups,
@@ -91,7 +82,7 @@ final class TarantoolCrudClientImpl extends TarantoolClientImpl implements Taran
       int nThreads,
       ManagedResource<Timer> timerResource,
       boolean gracefulShutdown,
-      Class<? extends TarantoolBalancer> balancerClass,
+      Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory,
       HeartbeatOpts heartbeatOpts,
       WatcherOptions watcherOpts,
       long connectTimeout,
@@ -101,18 +92,14 @@ final class TarantoolCrudClientImpl extends TarantoolClientImpl implements Taran
       Handlers handlers,
       SslContext sslContext,
       boolean useTupleExtension,
-      PoolEventListener poolEventListener)
-      throws InvocationTargetException,
-          NoSuchMethodException,
-          InstantiationException,
-          IllegalAccessException {
+      PoolEventListener poolEventListener) {
     super(
         groups,
         channelOptions,
         nThreads,
         timerResource,
         gracefulShutdown,
-        balancerClass,
+        balancerFactory,
         heartbeatOpts,
         watcherOpts,
         connectTimeout,

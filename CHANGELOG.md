@@ -18,6 +18,36 @@
 - `TarantoolDataGridClientBuilder.withGroups(...)`, `TarantoolDataGridClientBuilder.getGroups()` are
   deprecated now. Use `TarantoolDataGridClientBuilder.withConnectionGroups(...)`,
   `TarantoolDataGridClientBuilder.getConnectionGroups()` instead.
+- Added `isLazy` parameter. The `isLazy` parameter has been added to the
+  `InstanceConnectionGroup.java` class, which determines whether connections should be immediately
+  after initialization or not. The methods `InstanceConnectionGroup#eager()` and
+  `InstanceConnectionGroup#lazy()` allow to specify the desired usage.
+- Refactor working with balancer:
+  - Added `TarantoolBoxClientBuilder.withBalancer(...)`,
+    `TarantoolCrudClientBuilder.withBalancer(...)`
+    and `TarantoolDataGridClientBuilder.withBalancer(...)`: the balancer is now created by a factory
+    `Function<TarantoolBalancerCtx, TarantoolBalancer>`, which is called once, when the client is
+    created, and receives the `TarantoolBalancerCtx` context with the connection pool and the timer
+    of the client. The factory allows to create a balancer with any constructor, without the
+    `public <constructorName>(IProtoClientPool pool)` restriction.
+  - Added `TarantoolBalancerCtx`: the context passed to the balancer factory, which provides the
+    connection pool (`pool()`) and the timer (`timer()`) of the client.
+  - Added `TarantoolBalancer.factoryOf(Class)`: creates a factory that instantiates the given
+    balancer class via its public constructor accepting a single `IProtoClientPool` argument.
+  - Added `BalancerMode.toFactory()`: returns the factory that creates the balancer of the mode.
+  - `TarantoolBoxClientBuilder.withBalancerClass(...)`,
+    `TarantoolCrudClientBuilder.withBalancerClass(...)`
+    and `TarantoolDataGridClientBuilder.withBalancerClass(...)` are deprecated now. Use
+    `withBalancer(...)` instead.
+  - `TarantoolBoxClientBuilder.getBalancerClass()`, `TarantoolCrudClientBuilder.getBalancerClass()`
+    and `TarantoolDataGridClientBuilder.getBalancerClass()` are deprecated now. They return `null`
+    if a custom balancer factory is configured, since the balancer class is unknown in that case.
+    Use `balancerFactory()` instead.
+  - The `withBalancerClass(...)` path now fails with `IllegalArgumentException` if the balancer
+    class has no suitable constructor, instead of the reflective exceptions thrown before.
+  - The client builders are now configured with a balancer factory resolved from the `balancer-mode`
+    property. The property itself is unchanged, `balancer-mode: ROUND_ROBIN` and
+    `balancer-mode: DISTRIBUTING_ROUND_ROBIN` work as before.
 
 ### Bug fixes
 

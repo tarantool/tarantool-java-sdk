@@ -5,9 +5,9 @@
 
 package io.tarantool.client.factory;
 
-import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
@@ -15,6 +15,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.util.Timer;
 
 import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.balancer.TarantoolBalancerCtx;
 import io.tarantool.client.tdg.TarantoolDataGridClient;
 import io.tarantool.client.tdg.TarantoolDataGridSpace;
 import io.tarantool.core.ManagedResource;
@@ -64,7 +65,7 @@ public class TarantoolDataGridClientImpl extends TarantoolClientImpl
       int nThreads,
       ManagedResource<Timer> timerResource,
       boolean gracefulShutdown,
-      Class<? extends TarantoolBalancer> balancerClass,
+      Function<TarantoolBalancerCtx, TarantoolBalancer> balancerFactory,
       HeartbeatOpts heartbeatOpts,
       WatcherOptions watcherOpts,
       long connectTimeout,
@@ -76,18 +77,14 @@ public class TarantoolDataGridClientImpl extends TarantoolClientImpl
       boolean useTupleExtension,
       boolean useTdg1Context,
       Map<String, Object> credentials,
-      PoolEventListener poolEventListener)
-      throws InvocationTargetException,
-          NoSuchMethodException,
-          InstantiationException,
-          IllegalAccessException {
+      PoolEventListener poolEventListener) {
     super(
         groups,
         channelOptions,
         nThreads,
         timerResource,
         gracefulShutdown,
-        balancerClass,
+        balancerFactory,
         heartbeatOpts,
         watcherOpts,
         connectTimeout,
