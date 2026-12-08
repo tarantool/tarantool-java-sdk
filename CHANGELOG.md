@@ -22,6 +22,17 @@
   `InstanceConnectionGroup.java` class, which determines whether connections should be immediately
   after initialization or not. The methods `InstanceConnectionGroup#eager()` and
   `InstanceConnectionGroup#lazy()` allow to specify the desired usage.
+  - Added TCF (Tarantool Clusters Federation) support for connection pools:
+    - Added `TcfAvailabilityPolicy`: an `AvailabilityPolicy` that starts the configured
+      active nodes active and the rest invalidated, and promotes/demotes them via periodic
+      `tcf_is_active` heartbeat pings. A node is classified as active, passive or unavailable
+      based on the ping result.
+    - Added `TcfHeartbeatOpts`: options for the TCF heartbeat — ping interval, initial delay,
+      invalidation and death thresholds, window size, and the active-ping function. Defaults are
+      available via `TcfHeartbeatOpts.getDefault()`.
+    - Added `TcfConnectionGroup` and `TcfConnectionGroups`: fluent builders that assemble the
+      `InstanceConnectionGroup` list for a TCF connection, partitioning the supplied nodes into
+      active and passive groups for `TcfAvailabilityPolicy`.
 
 ### Bug fixes
 

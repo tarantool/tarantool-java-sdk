@@ -13,7 +13,7 @@ import io.netty.util.Timer;
 /**
  * The internal context of the policy: the timer and the metrics shared between all the connections.
  */
-final class Utils {
+public final class Utils {
 
   private final Timer timer;
   private final MeterRegistry metrics;
@@ -40,7 +40,7 @@ final class Utils {
     this.heartbeatTime = heartbeatTime;
   }
 
-  static Utils configure(Timer timer, MeterRegistry metrics) {
+  public static Utils configure(Timer timer, MeterRegistry metrics) {
     Counter heartbeatSuccess = null;
     Counter heartbeatErrors = null;
     LongTaskTimer heartbeatTime = null;
@@ -69,7 +69,7 @@ final class Utils {
    *
    * @return instance of {@code LongTaskTimer.Sample}
    */
-  LongTaskTimer.Sample beginHeartbeatTimeMetric() {
+  public LongTaskTimer.Sample beginHeartbeatTimeMetric() {
     if (this.metrics == null) {
       return null;
     }
@@ -82,7 +82,7 @@ final class Utils {
    *
    * @param timer an instance of {@code LongTaskTimer.Sample}
    */
-  void finishHeartbeatTimeMetric(LongTaskTimer.Sample timer) {
+  public void finishHeartbeatTimeMetric(LongTaskTimer.Sample timer) {
     if (timer == null) {
       return;
     }
@@ -95,7 +95,7 @@ final class Utils {
    *
    * @param fail if ping is failed then this value is 1, otherwise this value is 0.
    */
-  void incHeartbeatCounters(int fail) {
+  public void incHeartbeatCounters(int fail) {
     if (this.metrics == null) {
       return;
     }
@@ -107,7 +107,7 @@ final class Utils {
     }
   }
 
-  Timer timer() {
+  public Timer timer() {
     return this.timer;
   }
 }
