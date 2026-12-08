@@ -90,6 +90,10 @@
       <artifactId>opentelemetry-exporter-logging</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>dev.failsafe</groupId>
+      <artifactId>failsafe</artifactId>
+    </dependency>
     <!-- End test -->
   </dependencies>
 </project>
