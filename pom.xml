@@ -84,6 +84,7 @@
     <grpc.version>1.85.1</grpc.version>
     <protobuf.version>3.25.9</protobuf.version>
     <jetcd.version>0.8.7</jetcd.version>
+    <failsafe.version>3.3.2</failsafe.version>
     <!--suppress UnresolvedMavenProperty -->
     <shared.dir>${project.parent.basedir}/tarantool-shared-resources/</shared.dir>
     <license.header.file>${project.basedir}/LICENSE_HEADER.txt</license.header.file>
@@ -294,6 +295,13 @@
         <version>${project.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <!-- Test-only retry utility; intentionally not in the BOM so it is not exposed to clients. -->
+      <dependency>
+        <groupId>dev.failsafe</groupId>
+        <artifactId>failsafe</artifactId>
+        <version>${failsafe.version}</version>
+        <scope>test</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>
