@@ -25,6 +25,9 @@
 - Added `CallOptions`/`BaseCallOptions` for `TarantoolClient.call(...)` (Tarantool 3.8.0+),
   exposing the target application thread via `BaseCallOptions.builder().withThreadId(Long)`. The
   `call(..., Options)` overloads are now deprecated in favor of `call(..., CallOptions)`.
+- Added `EvalOptions`/`BaseEvalOptions` for `TarantoolClient.eval(...)` (Tarantool 3.8.0+),
+  exposing the target application thread via `BaseEvalOptions.builder().withThreadId(Long)`. The
+  `eval(..., Options)` overloads are now deprecated in favor of `eval(..., EvalOptions)`.
 
 ### Bug fixes
 

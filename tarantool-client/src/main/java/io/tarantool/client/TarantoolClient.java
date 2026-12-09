@@ -930,8 +930,49 @@ public interface TarantoolClient extends AutoCloseable {
    * @param opts {@link Options} object
    * @return {@link CompletableFuture} object. If successful - future is completed with a list of
    *     eval result, otherwise this future will be completed exceptionally
+   * @deprecated use {@link #eval(String, List, EvalOptions)} instead.
    */
+  @Deprecated
   CompletableFuture<TarantoolResponse<List<?>>> eval(String expression, List<?> args, Options opts);
+
+  /**
+   * The method evaluates Lua expression like the function <a
+   * href="https://www.tarantool.io/en/doc/latest/reference/reference_lua/net_box/#lua-function.conn.eval">eval</a>
+   * does. The method makes a remote eval similar to {@code eval('return ...', a, b, c)}.
+   *
+   * <p><i><b>Note</b></i>: the return value of the expression evaluated through this method must be
+   * serializable in msgpack.
+   *
+   * <p><i><b>Note</b></i>: This method always returns a list of results since Lua functions have
+   * multi-return.
+   *
+   * <p>To use this method correctly, you can follow this example:
+   *
+   * <blockquote>
+   *
+   * <pre>{@code
+   * TarantoolClient client = TarantoolFactory.box().build();
+   * EvalOptions options = BaseEvalOptions.builder()
+   *                              .withTimeout(2_000L)
+   *                              .build();
+   *
+   * List<?> input = Arrays.asList(1, 2, 3);
+   * List<?> output = client.eval("return ...", input, options).join();
+   * assertEquals(input, output);
+   * }</pre>
+   *
+   * </blockquote>
+   *
+   * @param expression expression in Lua.
+   * @param args list of arguments
+   * @param opts {@link EvalOptions} object
+   * @return {@link CompletableFuture} object. If successful - future is completed with a list of
+   *     eval result, otherwise this future will be completed exceptionally
+   */
+  default CompletableFuture<TarantoolResponse<List<?>>> eval(
+      String expression, List<?> args, EvalOptions opts) {
+    throw new UnsupportedOperationException();
+  }
 
   /**
    * The method evaluates Lua expression like the function <a
@@ -977,9 +1018,52 @@ public interface TarantoolClient extends AutoCloseable {
    * @param entity {@link Class} object
    * @return {@link CompletableFuture} object. If successful - future is completed with a list of
    *     eval result, otherwise this future will be completed exceptionally
+   * @deprecated use {@link #eval(String, List, EvalOptions, Class)} instead.
    */
+  @Deprecated
   <T> CompletableFuture<TarantoolResponse<List<T>>> eval(
       String expression, List<?> args, Options opts, Class<T> entity);
+
+  /**
+   * The method evaluates Lua expression like the function <a
+   * href="https://www.tarantool.io/en/doc/latest/reference/reference_lua/net_box/#lua-function.conn.eval">eval</a>
+   * does. The method makes a remote eval similar to {@code eval('return ...', a, b, c)}.
+   *
+   * <p><i><b>Note</b></i>: the return value of the expression evaluated through this method must be
+   * serializable in msgpack.
+   *
+   * <p><i><b>Note</b></i>: This method always returns a list of results since Lua functions have
+   * multi-return.
+   *
+   * <p>To use this method correctly, you can follow this example:
+   *
+   * <blockquote>
+   *
+   * <pre>{@code
+   * TarantoolClient client = TarantoolFactory.box().build();
+   * EvalOptions options = BaseEvalOptions.builder()
+   *                              .withTimeout(2_000L)
+   *                              .build();
+   *
+   * List<Integer> input = Arrays.asList(1, 2, 3);
+   * List<Integer> output = client.eval("return ...", input, options, Integer.class).join();
+   * assertEquals(input, output);
+   * }</pre>
+   *
+   * </blockquote>
+   *
+   * @param expression expression in Lua.
+   * @param args list of arguments
+   * @param opts {@link EvalOptions} object
+   * @param <T> return type
+   * @param entity {@link Class} object
+   * @return {@link CompletableFuture} object. If successful - future is completed with a list of
+   *     eval result, otherwise this future will be completed exceptionally
+   */
+  default <T> CompletableFuture<TarantoolResponse<List<T>>> eval(
+      String expression, List<?> args, EvalOptions opts, Class<T> entity) {
+    throw new UnsupportedOperationException();
+  }
 
   /**
    * The method evaluates Lua expression like the function <a
@@ -1023,9 +1107,53 @@ public interface TarantoolClient extends AutoCloseable {
    * @param entity {@link Class} object
    * @return {@link CompletableFuture} object. If successful - future is completed with a list of
    *     eval result, otherwise this future will be completed exceptionally
+   * @deprecated use {@link #eval(String, List, Object, EvalOptions, TypeReference)} instead.
    */
+  @Deprecated
   <T> CompletableFuture<TarantoolResponse<T>> eval(
       String expression, List<?> args, Object formats, Options opts, TypeReference<T> entity);
+
+  /**
+   * The method evaluates Lua expression like the function <a
+   * href="https://www.tarantool.io/en/doc/latest/reference/reference_lua/net_box/#lua-function.conn.eval">eval</a>
+   * does. The method makes a remote eval similar to {@code eval('return ...', a, b, c)}.
+   *
+   * <p><i><b>Note</b></i>: the return value of the expression evaluated through this method must be
+   * serializable in msgpack.
+   *
+   * <p><i><b>Note</b></i>: This method always returns a list of results since Lua functions have
+   * multi-return.
+   *
+   * <p>To use this method correctly, you can follow this example:
+   *
+   * <blockquote>
+   *
+   * <pre>{@code
+   * TarantoolClient client = TarantoolFactory.box().build();
+   * EvalOptions options = BaseEvalOptions.builder()
+   *                              .withTimeout(2_000L)
+   *                              .build();
+   *
+   * List<Person> input = Arrays.asList(new Person(1, true, "IvanD"));
+   * Person output = client.eval("return ...", input, null, options,
+   *                              new TypeReference<Person>(){}).join();
+   * }</pre>
+   *
+   * </blockquote>
+   *
+   * @param <T> return type
+   * @param expression expression in Lua.
+   * @param args list of arguments
+   * @param formats formats if tuples are in argument list
+   * @param opts {@link EvalOptions} object
+   * @param entity {@link TypeReference} object
+   * @return {@link CompletableFuture} object. If successful - future is completed with eval return
+   *     type, otherwise this future will be completed exceptionally
+   */
+  default <T> CompletableFuture<TarantoolResponse<T>> eval(
+      String expression, List<?> args, Object formats, EvalOptions opts, TypeReference<T> entity) {
+    throw new UnsupportedOperationException();
+  }
 
   /**
    * Method sends ping request to Tarantool.
