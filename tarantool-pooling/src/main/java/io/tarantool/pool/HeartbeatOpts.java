@@ -15,6 +15,7 @@ import org.msgpack.value.ValueFactory;
 import io.tarantool.core.IProtoClient;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 
 /**
  * This class represents a set of options used in heartbeats.
@@ -229,7 +230,9 @@ public final class HeartbeatOpts {
     return withPingFunction(
         (client, heartbeatPingOpts) ->
             client.eval(
-                "return rawget(_G, 'crud') ~= nil", ValueFactory.emptyArray(), heartbeatPingOpts));
+                "return rawget(_G, 'crud') ~= nil",
+                ValueFactory.emptyArray(),
+                IProtoEvalRequestOpts.from(heartbeatPingOpts)));
   }
 
   /**

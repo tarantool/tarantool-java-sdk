@@ -78,6 +78,7 @@ import io.tarantool.core.protocol.IProtoMessage;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 import io.tarantool.core.protocol.requests.IProtoConstant;
 
 @Timeout(value = 10)
@@ -1696,7 +1697,7 @@ public class IProtoClientTest extends BaseTest {
             .eval(
                 expression,
                 args,
-                IProtoRequestOpts.empty()
+                IProtoEvalRequestOpts.empty()
                     .withPushHandler(m -> messages.add(m.getBodyArrayValue(IPROTO_DATA))))
             .get();
     checkMessageHeader(message, IPROTO_OK, 4);
@@ -1718,7 +1719,7 @@ public class IProtoClientTest extends BaseTest {
                 expression,
                 rawArgs,
                 null,
-                IProtoRequestOpts.empty()
+                IProtoEvalRequestOpts.empty()
                     .withPushHandler(m -> messages.add(m.getBodyArrayValue(IPROTO_DATA))))
             .get();
     checkMessageHeader(message, IPROTO_OK, 4);
@@ -1826,6 +1827,53 @@ public class IProtoClientTest extends BaseTest {
         assertThrows(
             CompletionException.class,
             () -> client.call("echo", args, IProtoCallRequestOpts.empty().withThreadId(1L)).join());
+    final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
+    Assertions.assertEquals(IProtoConstant.IPROTO_ERR_NO_SUCH_THREAD, boxError.errorCode());
+  }
+
+  @EnabledIfEnvironmentVariable(
+      named = "TARANTOOL_VERSION",
+      matches = "3.8.*",
+      disabledReason = "feature since 3.8.0")
+  @Test
+  public void testEvalWithThreadIdAccepted() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+    ArrayValue args = ValueFactory.newArray(ValueFactory.newInteger(1), ValueFactory.newInteger(2));
+
+    // select a single application thread by default
+    IProtoMessage msg =
+        client
+            .eval(
+                "local a, b = ...; return a + b",
+                args,
+                IProtoEvalRequestOpts.empty().withThreadId(0L))
+            .get();
+    checkMessageHeader(msg, IPROTO_OK, 4);
+    assertEquals(
+        ValueFactory.newArray(ValueFactory.newInteger(3)), msg.getBodyArrayValue(IPROTO_DATA));
+  }
+
+  @EnabledIfEnvironmentVariable(
+      named = "TARANTOOL_VERSION",
+      matches = "3.8.*",
+      disabledReason = "feature since 3.8.0")
+  @Test
+  public void testEvalWithThreadIdAcceptedNoSuchThreadShouldThrow() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+    ArrayValue args = ValueFactory.newArray(ValueFactory.newInteger(1), ValueFactory.newInteger(2));
+
+    CompletionException root =
+        assertThrows(
+            CompletionException.class,
+            () ->
+                client
+                    .eval(
+                        "local a, b = ...; return a + b",
+                        args,
+                        IProtoEvalRequestOpts.empty().withThreadId(1L))
+                    .join());
     final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
     Assertions.assertEquals(IProtoConstant.IPROTO_ERR_NO_SUCH_THREAD, boxError.errorCode());
   }

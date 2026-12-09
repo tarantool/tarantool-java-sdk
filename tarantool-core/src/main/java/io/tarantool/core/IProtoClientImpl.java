@@ -55,6 +55,7 @@ import io.tarantool.core.protocol.fsm.IProtoStateMachine;
 import io.tarantool.core.protocol.fsm.RequestStateMachine;
 import io.tarantool.core.protocol.fsm.WatcherStateMachine;
 import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 import io.tarantool.core.protocol.requests.IProtoAuth;
 import io.tarantool.core.protocol.requests.IProtoBegin;
 import io.tarantool.core.protocol.requests.IProtoCall;
@@ -532,24 +533,38 @@ public class IProtoClientImpl implements IProtoClient {
 
   @Override
   public CompletableFuture<IProtoResponse> eval(String expression, ArrayValue args) {
-    return eval(expression, args, DEFAULT_REQUEST_OPTS);
+    return eval(expression, args, IProtoEvalRequestOpts.DEFAULT);
   }
 
   @Override
   public CompletableFuture<IProtoResponse> eval(String expression, byte[] args) {
-    return eval(expression, args, null, DEFAULT_REQUEST_OPTS);
+    return eval(expression, args, null, IProtoEvalRequestOpts.DEFAULT);
   }
 
+  @Deprecated
   @Override
   public CompletableFuture<IProtoResponse> eval(
       String expression, ArrayValue args, IProtoRequestOpts opts) {
-    return runRequest(new IProtoEval(expression, args, opts.getStreamId()), opts);
+    return eval(expression, args, IProtoEvalRequestOpts.from(opts));
+  }
+
+  @Deprecated
+  @Override
+  public CompletableFuture<IProtoResponse> eval(
+      String expression, byte[] args, byte[] formats, IProtoRequestOpts opts) {
+    return eval(expression, args, formats, IProtoEvalRequestOpts.from(opts));
   }
 
   @Override
   public CompletableFuture<IProtoResponse> eval(
-      String expression, byte[] args, byte[] formats, IProtoRequestOpts opts) {
-    return runRequest(new IProtoEval(expression, args, formats, opts.getStreamId()), opts);
+      String expression, ArrayValue args, IProtoEvalRequestOpts opts) {
+    return runRequest(new IProtoEval(expression, args, opts), opts);
+  }
+
+  @Override
+  public CompletableFuture<IProtoResponse> eval(
+      String expression, byte[] args, byte[] formats, IProtoEvalRequestOpts opts) {
+    return runRequest(new IProtoEval(expression, args, formats, opts), opts);
   }
 
   @Override

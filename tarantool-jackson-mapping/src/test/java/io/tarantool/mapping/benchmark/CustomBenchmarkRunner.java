@@ -33,7 +33,7 @@ import org.slf4j.LoggerFactory;
 import io.tarantool.core.IProtoClient;
 import io.tarantool.core.IProtoClientImpl;
 import io.tarantool.core.connection.ConnectionFactory;
-import io.tarantool.core.protocol.IProtoRequestOpts;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 import io.tarantool.mapping.DatetimeExtensionModule;
 import io.tarantool.mapping.TarantoolJacksonMapping;
 
@@ -139,7 +139,7 @@ public class CustomBenchmarkRunner {
                     "return return_one_tuple()",
                     STUB_ARGS,
                     null,
-                    IProtoRequestOpts.empty().withRequestTimeout(2_000))
+                    IProtoEvalRequestOpts.empty().withRequestTimeout(2_000))
                 .thenApply(TarantoolJacksonMapping::readResponse));
   }
 
