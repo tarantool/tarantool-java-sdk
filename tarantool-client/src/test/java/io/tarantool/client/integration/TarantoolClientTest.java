@@ -36,8 +36,9 @@ import org.testcontainers.containers.tarantool.TarantoolContainer;
 import org.testcontainers.containers.utils.TarantoolContainerClientHelper;
 
 import io.tarantool.client.BaseCallOptions;
-import io.tarantool.client.BaseOptions;
+import io.tarantool.client.BaseEvalOptions;
 import io.tarantool.client.CallOptions;
+import io.tarantool.client.EvalOptions;
 import io.tarantool.client.TarantoolClient;
 import io.tarantool.client.box.TarantoolBoxClient;
 import io.tarantool.client.box.TarantoolBoxSpace;
@@ -137,6 +138,32 @@ public class TarantoolClientTest extends BaseTest {
         assertThrows(
             CompletionException.class,
             () -> client.call("return_number", Collections.emptyList(), opts).join());
+    BoxError boxError = Assertions.assertInstanceOf(BoxError.class, root.getCause());
+    Assertions.assertEquals(IProtoConstant.IPROTO_ERR_NO_SUCH_THREAD, boxError.errorCode());
+  }
+
+  @EnabledIfEnvironmentVariable(
+      named = "TARANTOOL_VERSION",
+      matches = "3.8.*",
+      disabledReason = "feature since 3.8.0")
+  @Test
+  void testEvalWithThreadId() {
+    final EvalOptions opts = BaseEvalOptions.builder().withThreadId(0L).build();
+    Object output = client.eval("return 2008", Collections.emptyList(), opts).join().get();
+    Assertions.assertEquals(Collections.singletonList(2008), output);
+  }
+
+  @EnabledIfEnvironmentVariable(
+      named = "TARANTOOL_VERSION",
+      matches = "3.8.*",
+      disabledReason = "feature since 3.8.0")
+  @Test
+  void testEvalWithThreadIdShouldThrow() {
+    final EvalOptions opts = BaseEvalOptions.builder().withThreadId(1L).build();
+    final CompletionException root =
+        assertThrows(
+            CompletionException.class,
+            () -> client.eval("return 2008", Collections.emptyList(), opts).join());
     BoxError boxError = Assertions.assertInstanceOf(BoxError.class, root.getCause());
     Assertions.assertEquals(IProtoConstant.IPROTO_ERR_NO_SUCH_THREAD, boxError.errorCode());
   }
@@ -259,7 +286,7 @@ public class TarantoolClientTest extends BaseTest {
     List<?> input = Arrays.asList(2, null, "IvanD");
     Object output =
         client
-            .eval("return {...}", input, BaseOptions.builder().withTimeout(100).build())
+            .eval("return {...}", input, BaseEvalOptions.builder().withTimeout(100).build())
             .join()
             .get();
     assertEquals(Collections.singletonList(input), output);
@@ -268,7 +295,10 @@ public class TarantoolClientTest extends BaseTest {
     output =
         client
             .eval(
-                "return {...}", input, BaseOptions.builder().withTimeout(100).build(), Person.class)
+                "return {...}",
+                input,
+                BaseEvalOptions.builder().withTimeout(100).build(),
+                Person.class)
             .join()
             .get();
     assertEquals(Collections.singletonList(new Person(2, null, "IvanD")), output);
@@ -280,7 +310,7 @@ public class TarantoolClientTest extends BaseTest {
                 "return {...}",
                 input,
                 null,
-                BaseOptions.builder().withTimeout(100).build(),
+                BaseEvalOptions.builder().withTimeout(100).build(),
                 new TypeReference<List<Person>>() {})
             .join()
             .get();
@@ -292,7 +322,7 @@ public class TarantoolClientTest extends BaseTest {
                 "return ...",
                 input,
                 null,
-                BaseOptions.builder().withTimeout(100).build(),
+                BaseEvalOptions.builder().withTimeout(100).build(),
                 new TypeReference<Person>() {})
             .join()
             .get();
@@ -321,7 +351,7 @@ public class TarantoolClientTest extends BaseTest {
                 "return (...):tomap()",
                 input,
                 formats,
-                BaseOptions.builder().build(),
+                BaseEvalOptions.builder().build(),
                 new TypeReference<List<Object>>() {})
             .join();
     HashMap<String, Object> expected =
