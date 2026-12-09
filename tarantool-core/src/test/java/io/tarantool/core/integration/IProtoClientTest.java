@@ -77,6 +77,8 @@ import io.tarantool.core.protocol.BoxIterator;
 import io.tarantool.core.protocol.IProtoMessage;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
+import io.tarantool.core.protocol.requests.IProtoConstant;
 
 @Timeout(value = 10)
 public class IProtoClientTest extends BaseTest {
@@ -1755,7 +1757,7 @@ public class IProtoClientTest extends BaseTest {
     client.authorize(API_USER, CREDS.get(API_USER)).join();
     ArrayValue args =
         ValueFactory.newArray(ValueFactory.newString("one"), ValueFactory.newInteger(1));
-    IProtoRequestOpts opts = IProtoRequestOpts.empty().withRequestTimeout(1000);
+    IProtoCallRequestOpts opts = IProtoCallRequestOpts.empty().withRequestTimeout(1000);
     CompletableFuture<IProtoResponse> future = client.call("slow_echo", args, opts);
     Exception ex = assertThrows(CompletionException.class, future::join);
     Throwable cause = ex.getCause();
@@ -1775,7 +1777,7 @@ public class IProtoClientTest extends BaseTest {
     client.onIgnoredPacket(packet -> ignoredPackets.put(packet.getSyncId(), packet));
     ArrayValue args =
         ValueFactory.newArray(ValueFactory.newString("one"), ValueFactory.newInteger(1));
-    IProtoRequestOpts opts = IProtoRequestOpts.empty().withRequestTimeout(1000);
+    IProtoCallRequestOpts opts = IProtoCallRequestOpts.empty().withRequestTimeout(1000);
     CompletableFuture<IProtoResponse> future = client.call("slow_echo", args, opts);
     Exception ex = assertThrows(CompletionException.class, future::join);
     Throwable cause = ex.getCause();
@@ -1793,6 +1795,41 @@ public class IProtoClientTest extends BaseTest {
     assertEquals(args, ignored.getBodyArrayValue(IPROTO_DATA));
   }
 
+  @EnabledIfEnvironmentVariable(
+      named = "TARANTOOL_VERSION",
+      matches = "3.8.*",
+      disabledReason = "feature since 3.8.0")
+  @Test
+  public void testCallWithThreadIdAccepted() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+    ArrayValue args = ValueFactory.newArray(ValueFactory.newInteger(1));
+
+    // select a single application thread by default
+    IProtoMessage msg =
+        client.call("echo", args, IProtoCallRequestOpts.empty().withThreadId(0L)).get();
+    checkMessageHeader(msg, IPROTO_OK, 4);
+    assertEquals(args, msg.getBodyArrayValue(IPROTO_DATA));
+  }
+
+  @EnabledIfEnvironmentVariable(
+      named = "TARANTOOL_VERSION",
+      matches = "3.8.*",
+      disabledReason = "feature since 3.8.0")
+  @Test
+  public void testCallWithThreadIdAcceptedNoSuchThreadShouldThrow() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+    ArrayValue args = ValueFactory.newArray(ValueFactory.newInteger(1));
+
+    CompletionException root =
+        assertThrows(
+            CompletionException.class,
+            () -> client.call("echo", args, IProtoCallRequestOpts.empty().withThreadId(1L)).join());
+    final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
+    Assertions.assertEquals(IProtoConstant.IPROTO_ERR_NO_SUCH_THREAD, boxError.errorCode());
+  }
+
   @Test
   public void testRawCallTimeout() throws Exception {
     IProtoClient client = createClientAndConnect(address, true);
@@ -1800,7 +1837,7 @@ public class IProtoClientTest extends BaseTest {
     ArrayValue args =
         ValueFactory.newArray(ValueFactory.newString("one"), ValueFactory.newInteger(1));
     byte[] rawArgs = ArrayValueToBytes(args);
-    IProtoRequestOpts opts = IProtoRequestOpts.empty().withRequestTimeout(1000);
+    IProtoCallRequestOpts opts = IProtoCallRequestOpts.empty().withRequestTimeout(1000);
     CompletableFuture<IProtoResponse> future = client.call("slow_echo", rawArgs, null, opts);
     Exception ex = assertThrows(CompletionException.class, future::join);
     Throwable cause = ex.getCause();
@@ -1813,7 +1850,7 @@ public class IProtoClientTest extends BaseTest {
     client.authorize(API_USER, CREDS.get(API_USER)).join();
     ArrayValue args =
         ValueFactory.newArray(ValueFactory.newString("one"), ValueFactory.newInteger(1));
-    IProtoRequestOpts opts = IProtoRequestOpts.empty().withRequestTimeout(1000);
+    IProtoCallRequestOpts opts = IProtoCallRequestOpts.empty().withRequestTimeout(1000);
     IProtoMessage message = client.call("nonslow_echo", args, opts).get();
     checkMessageHeader(message, IPROTO_OK, 4);
     assertEquals(args, message.getBodyArrayValue(IPROTO_DATA));
@@ -1826,7 +1863,7 @@ public class IProtoClientTest extends BaseTest {
     ArrayValue args =
         ValueFactory.newArray(ValueFactory.newString("one"), ValueFactory.newInteger(1));
     byte[] rawArgs = ArrayValueToBytes(args);
-    IProtoRequestOpts opts = IProtoRequestOpts.empty().withRequestTimeout(1000);
+    IProtoCallRequestOpts opts = IProtoCallRequestOpts.empty().withRequestTimeout(1000);
     IProtoMessage message = client.call("nonslow_echo", rawArgs, null, opts).get();
     checkMessageHeader(message, IPROTO_OK, 4);
     assertEquals(args, message.getBodyArrayValue(IPROTO_DATA));
@@ -1900,7 +1937,7 @@ public class IProtoClientTest extends BaseTest {
             .call(
                 function,
                 args,
-                IProtoRequestOpts.empty()
+                IProtoCallRequestOpts.empty()
                     .withPushHandler(m -> messages.add(m.getBodyArrayValue(IPROTO_DATA))))
             .get();
     checkMessageHeader(message, IPROTO_OK, 4);
@@ -1922,7 +1959,7 @@ public class IProtoClientTest extends BaseTest {
                 function,
                 rawArgs,
                 null,
-                IProtoRequestOpts.empty()
+                IProtoCallRequestOpts.empty()
                     .withPushHandler(m -> messages.add(m.getBodyArrayValue(IPROTO_DATA))))
             .get();
     checkMessageHeader(message, IPROTO_OK, 4);

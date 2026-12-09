@@ -16,15 +16,7 @@ import org.msgpack.value.MapValue;
 import org.msgpack.value.Value;
 import org.msgpack.value.ValueFactory;
 
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TUPLE_FORMATS;
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TYPE_CALL;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_FUNCTION_NAME;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_TUPLE;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_FUNCTION_NAME;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_TUPLE;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_TYPE_CALL;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_MAP_HEADER_WITH_THREE_ITEMS;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_MAP_HEADER_WITH_TWO_ITEMS;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 
 public class IProtoCall extends IProtoBaseRequest {
 
@@ -32,35 +24,98 @@ public class IProtoCall extends IProtoBaseRequest {
   private ArrayValue args;
   private byte[] rawArgs;
   private byte[] rawFormats;
+  private final Long threadId;
 
+  @Deprecated
   public IProtoCall(String functionName, ArrayValue args, Long streamId) {
     this.functionName = functionName;
     this.args = args;
     this.setStreamId(streamId);
+    this.threadId = null;
   }
 
+  @Deprecated
   public IProtoCall(String functionName, byte[] args, byte[] formats, Long streamId) {
     this.functionName = functionName;
     this.rawArgs = args;
     this.rawFormats = formats;
     this.setStreamId(streamId);
+    this.threadId = null;
+  }
+
+  public IProtoCall(String functionName, ArrayValue args, IProtoCallRequestOpts opts) {
+    this.functionName = functionName;
+    this.args = args;
+    this.setStreamId(opts.getStreamId());
+    this.threadId = opts.threadId();
+  }
+
+  public IProtoCall(String functionName, byte[] args, byte[] formats, IProtoCallRequestOpts opts) {
+    this.functionName = functionName;
+    this.rawArgs = args;
+    this.rawFormats = formats;
+    this.setStreamId(opts.getStreamId());
+    this.threadId = opts.threadId();
+  }
+
+  @Override
+  protected void packHeader(MessageBufferPacker packer) throws IOException {
+    final int size;
+    if (streamId == null && threadId == null) {
+      size = 2;
+    } else if (streamId == null || threadId == null) {
+      size = 3;
+    } else {
+      size = 4;
+    }
+
+    packer.packMapHeader(size);
+    packer.addPayload(IProtoConstant.RAW_IPROTO_REQUEST_TYPE);
+    packer.addPayload(getRequestTypeRaw());
+
+    packer.addPayload(IProtoConstant.RAW_IPROTO_SYNC_ID);
+    packer.packLong(syncId);
+
+    if (streamId != null) {
+      packer.addPayload(IProtoConstant.RAW_IPROTO_STREAM_ID);
+      packer.packLong(streamId);
+    }
+
+    if (threadId != null) {
+      packer.addPayload(IProtoConstant.RAW_IPROTO_THREAD_ID);
+      packer.packLong(threadId);
+    }
+  }
+
+  @Override
+  public MapValue getHeader() {
+    Map<Value, Value> map = new HashMap<>();
+    map.put(IProtoConstant.MP_IPROTO_REQUEST_TYPE, ValueFactory.newInteger(getRequestType()));
+    map.put(IProtoConstant.MP_IPROTO_SYNC_ID, ValueFactory.newInteger(getSyncId()));
+    if (streamId != null) {
+      map.put(IProtoConstant.MP_IPROTO_STREAM_ID, ValueFactory.newInteger(streamId));
+    }
+    if (threadId != null) {
+      map.put(IProtoConstant.MP_IPROTO_THREAD_ID, ValueFactory.newInteger(threadId));
+    }
+    return ValueFactory.newMap(map);
   }
 
   @Override
   public byte[] getPacket(MessageBufferPacker packer) throws IOException {
     preparePacker(packer);
     if (rawFormats == null) {
-      packer.addPayload(RAW_MAP_HEADER_WITH_TWO_ITEMS);
+      packer.addPayload(IProtoConstant.RAW_MAP_HEADER_WITH_TWO_ITEMS);
     } else {
-      packer.addPayload(RAW_MAP_HEADER_WITH_THREE_ITEMS);
-      packer.packInt(IPROTO_TUPLE_FORMATS); // key
+      packer.addPayload(IProtoConstant.RAW_MAP_HEADER_WITH_THREE_ITEMS);
+      packer.packInt(IProtoConstant.IPROTO_TUPLE_FORMATS); // key
       packer.addPayload(rawFormats); // value
     }
 
-    packer.addPayload(RAW_IPROTO_FUNCTION_NAME); // key
+    packer.addPayload(IProtoConstant.RAW_IPROTO_FUNCTION_NAME); // key
     packer.packString(functionName); // value
 
-    packer.addPayload(RAW_IPROTO_TUPLE); // key
+    packer.addPayload(IProtoConstant.RAW_IPROTO_TUPLE); // key
     packValue(packer, rawArgs, args); // value
 
     return getPacketFromBase(packer);
@@ -73,19 +128,19 @@ public class IProtoCall extends IProtoBaseRequest {
     }
 
     Map<Value, Value> map = new HashMap<>();
-    map.put(MP_IPROTO_FUNCTION_NAME, ValueFactory.newString(functionName));
-    map.put(MP_IPROTO_TUPLE, args);
+    map.put(IProtoConstant.MP_IPROTO_FUNCTION_NAME, ValueFactory.newString(functionName));
+    map.put(IProtoConstant.MP_IPROTO_TUPLE, args);
     return ValueFactory.newMap(map);
   }
 
   @Override
   protected byte[] getRequestTypeRaw() {
-    return RAW_IPROTO_TYPE_CALL;
+    return IProtoConstant.RAW_IPROTO_TYPE_CALL;
   }
 
   @Override
   public int getRequestType() {
-    return IPROTO_TYPE_CALL;
+    return IProtoConstant.IPROTO_TYPE_CALL;
   }
 
   @Override
@@ -98,8 +153,11 @@ public class IProtoCall extends IProtoBaseRequest {
           .append(", function = ")
           .append(functionName)
           .append(", args = ")
-          .append(args != null ? args : Arrays.toString(rawArgs))
-          .append(")");
+          .append(args != null ? args : Arrays.toString(rawArgs));
+      if (threadId != null) {
+        this.stringBuilder.append(", threadId = ").append(threadId);
+      }
+      this.stringBuilder.append(")");
     }
     return this.stringBuilder.toString();
   }

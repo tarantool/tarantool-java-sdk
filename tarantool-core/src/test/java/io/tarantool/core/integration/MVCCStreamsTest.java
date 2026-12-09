@@ -45,6 +45,7 @@ import io.tarantool.core.protocol.IProtoMessage;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.core.protocol.TransactionIsolationLevel;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 
 @DisabledIfEnvironmentVariable(named = "TARANTOOL_VERSION", matches = "3.*")
 @Timeout(value = 5)
@@ -199,7 +200,8 @@ public class MVCCStreamsTest extends BaseTest {
         client.begin(streamId, 3_000L, TransactionIsolationLevel.DEFAULT).get();
     IProtoRequestOpts opts = IProtoRequestOpts.empty().withStreamId(streamId);
     IProtoMessage messageInsertA = client.insert(spaceAId, null, tupleA, opts).get();
-    IProtoMessage messageCall = client.call("insert_c", ValueFactory.emptyArray(), opts).get();
+    IProtoMessage messageCall =
+        client.call("insert_c", ValueFactory.emptyArray(), IProtoCallRequestOpts.from(opts)).get();
     IProtoMessage messageInsertB = client.insert(spaceBId, null, tupleB, opts).get();
     IProtoMessage messageCommit = client.commit(streamId).get();
     assertEquals(IPROTO_OK, messageBegin.getRequestType());
@@ -222,7 +224,7 @@ public class MVCCStreamsTest extends BaseTest {
     IProtoMessage messageInsertA = client.insert(spaceAId, null, tupleA, opts).get();
 
     CompletableFuture<IProtoResponse> callFuture =
-        client.call("fail", ValueFactory.emptyArray(), opts);
+        client.call("fail", ValueFactory.emptyArray(), IProtoCallRequestOpts.from(opts));
     Exception ex1 = assertThrows(CompletionException.class, callFuture::join);
     Throwable rootCause1 = findRootCause(ex1);
     assertEquals(BoxError.class, rootCause1.getClass());

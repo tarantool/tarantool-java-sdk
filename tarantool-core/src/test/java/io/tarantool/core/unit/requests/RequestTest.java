@@ -17,6 +17,7 @@ import org.msgpack.value.ValueFactory;
 
 import io.tarantool.core.protocol.IProtoRequest;
 import io.tarantool.core.protocol.TransactionIsolationLevel;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 import io.tarantool.core.protocol.requests.IProtoAuth;
 import io.tarantool.core.protocol.requests.IProtoAuth.AuthType;
 import io.tarantool.core.protocol.requests.IProtoBegin;
@@ -76,7 +77,13 @@ public class RequestTest {
     // call
     String functionName = "function";
     ArrayValue args = ValueFactory.newArray(ValueFactory.newInteger(5));
-    IProtoRequest call = new IProtoCall(functionName, args, streamId);
+    Long threadId = 1L;
+    IProtoRequest call =
+        new IProtoCall(
+            functionName,
+            args,
+            IProtoCallRequestOpts.empty().withStreamId(streamId).withThreadId(threadId));
+
     assertEquals(
         "IProtoCall(syncId = "
             + call.getSyncId()
@@ -84,6 +91,8 @@ public class RequestTest {
             + functionName
             + ", args = "
             + args
+            + ", threadId = "
+            + threadId
             + ")",
         call.toString());
 

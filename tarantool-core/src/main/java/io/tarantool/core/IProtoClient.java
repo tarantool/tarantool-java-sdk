@@ -21,6 +21,7 @@ import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.core.protocol.TransactionIsolationLevel;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 import io.tarantool.core.protocol.requests.SelectAfterMode;
 
 public interface IProtoClient {
@@ -162,10 +163,28 @@ public interface IProtoClient {
 
   CompletableFuture<IProtoResponse> call(String function, byte[] args);
 
+  /**
+   * @deprecated use {@link #call(String, ArrayValue, IProtoCallRequestOpts)} instead.
+   */
+  @Deprecated
   CompletableFuture<IProtoResponse> call(String function, ArrayValue args, IProtoRequestOpts opts);
 
+  /**
+   * @deprecated use {@link #call(String, byte[], byte[], IProtoCallRequestOpts)}
+   */
+  @Deprecated
   CompletableFuture<IProtoResponse> call(
       String function, byte[] args, byte[] formats, IProtoRequestOpts opts);
+
+  default CompletableFuture<IProtoResponse> call(
+      String function, ArrayValue args, IProtoCallRequestOpts opts) {
+    throw new UnsupportedOperationException();
+  }
+
+  default CompletableFuture<IProtoResponse> call(
+      String function, byte[] args, byte[] formats, IProtoCallRequestOpts opts) {
+    throw new UnsupportedOperationException();
+  }
 
   CompletableFuture<IProtoResponse> eval(String expression, ArrayValue args);
 

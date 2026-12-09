@@ -43,6 +43,10 @@
 - Added processing
   for [MP_ERROR](https://www.tarantool.io/en/doc/latest/reference/internals/msgpack_extensions/#the-error-type),
   which is returned as an object within a response of type OK.
+- Added `IPROTO_THREAD_ID` header field support for `call` requests (Tarantool 3.8.0+), allowing the
+  target application thread to be selected via `IProtoCallRequestOpts.withThreadId(Long)`. The
+  `call(..., IProtoRequestOpts)` overloads are now deprecated in favor of
+  `call(..., IProtoCallRequestOpts)`.
 
 ### Testcontainers
 
