@@ -22,6 +22,9 @@
   `InstanceConnectionGroup.java` class, which determines whether connections should be immediately
   after initialization or not. The methods `InstanceConnectionGroup#eager()` and
   `InstanceConnectionGroup#lazy()` allow to specify the desired usage.
+- Added `CallOptions`/`BaseCallOptions` for `TarantoolClient.call(...)` (Tarantool 3.8.0+),
+  exposing the target application thread via `BaseCallOptions.builder().withThreadId(Long)`. The
+  `call(..., Options)` overloads are now deprecated in favor of `call(..., CallOptions)`.
 
 ### Bug fixes
 
