@@ -33,6 +33,9 @@
     - Added `TcfConnectionGroup` and `TcfConnectionGroups`: fluent builders that assemble the
       `InstanceConnectionGroup` list for a TCF connection, partitioning the supplied nodes into
       active and passive groups for `TcfAvailabilityPolicy`.
+- Added `CallOptions`/`BaseCallOptions` for `TarantoolClient.call(...)` (Tarantool 3.8.0+),
+  exposing the target application thread via `BaseCallOptions.builder().withThreadId(Long)`. The
+  `call(..., Options)` overloads are now deprecated in favor of `call(..., CallOptions)`.
 
 ### Bug fixes
 
