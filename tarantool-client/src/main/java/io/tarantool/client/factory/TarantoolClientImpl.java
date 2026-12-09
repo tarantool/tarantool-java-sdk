@@ -27,6 +27,7 @@ import org.msgpack.value.ValueFactory;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_OK;
 import io.tarantool.balancer.TarantoolBalancer;
 import io.tarantool.client.CallOptions;
+import io.tarantool.client.EvalOptions;
 import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolClient;
 import io.tarantool.core.IProtoClient;
@@ -38,6 +39,7 @@ import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 import io.tarantool.mapping.TarantoolJacksonMapping;
 import io.tarantool.mapping.TarantoolResponse;
 import io.tarantool.pool.HeartbeatOpts;
@@ -176,6 +178,13 @@ abstract class TarantoolClientImpl implements TarantoolClient {
 
   private IProtoCallRequestOpts convertCallOptions(CallOptions opts) {
     return IProtoCallRequestOpts.empty()
+        .withRequestTimeout(opts.getTimeout())
+        .withStreamId(opts.getStreamId())
+        .withThreadId(opts.threadId());
+  }
+
+  private IProtoEvalRequestOpts convertEvalOptions(EvalOptions opts) {
+    return IProtoEvalRequestOpts.empty()
         .withRequestTimeout(opts.getTimeout())
         .withStreamId(opts.getStreamId())
         .withThreadId(opts.threadId());
@@ -413,6 +422,7 @@ abstract class TarantoolClientImpl implements TarantoolClient {
     return TarantoolJacksonMapping.convertFutureResult(future, entity);
   }
 
+  @Deprecated
   @Override
   public CompletableFuture<TarantoolResponse<List<?>>> eval(
       String expression, List<?> args, Options opts) {
@@ -430,6 +440,7 @@ abstract class TarantoolClientImpl implements TarantoolClient {
     return TarantoolJacksonMapping.convertFutureResult(future);
   }
 
+  @Deprecated
   @Override
   public <T> CompletableFuture<TarantoolResponse<List<T>>> eval(
       String expression, List<?> args, Options opts, Class<T> entity) {
@@ -447,6 +458,7 @@ abstract class TarantoolClientImpl implements TarantoolClient {
     return TarantoolJacksonMapping.convertFutureResult(future, entity);
   }
 
+  @Deprecated
   @Override
   public <T> CompletableFuture<TarantoolResponse<T>> eval(
       String expression, List<?> args, Object formats, Options opts, TypeReference<T> entity) {
@@ -462,6 +474,59 @@ abstract class TarantoolClientImpl implements TarantoolClient {
                             ? null
                             : TarantoolJacksonMapping.toValueWithKeySerializer(formats),
                         convertOptions(opts)));
+
+    return TarantoolJacksonMapping.convertFutureResult(future, entity);
+  }
+
+  @Override
+  public CompletableFuture<TarantoolResponse<List<?>>> eval(
+      String expression, List<?> args, EvalOptions opts) {
+    CompletableFuture<IProtoResponse> future =
+        balancer
+            .getNext()
+            .thenCompose(
+                c ->
+                    c.eval(
+                        expression,
+                        TarantoolJacksonMapping.toValue(args),
+                        null,
+                        convertEvalOptions(opts)));
+
+    return TarantoolJacksonMapping.convertFutureResult(future);
+  }
+
+  @Override
+  public <T> CompletableFuture<TarantoolResponse<List<T>>> eval(
+      String expression, List<?> args, EvalOptions opts, Class<T> entity) {
+    CompletableFuture<IProtoResponse> future =
+        balancer
+            .getNext()
+            .thenCompose(
+                c ->
+                    c.eval(
+                        expression,
+                        TarantoolJacksonMapping.toValue(args),
+                        null,
+                        convertEvalOptions(opts)));
+
+    return TarantoolJacksonMapping.convertFutureResult(future, entity);
+  }
+
+  @Override
+  public <T> CompletableFuture<TarantoolResponse<T>> eval(
+      String expression, List<?> args, Object formats, EvalOptions opts, TypeReference<T> entity) {
+    CompletableFuture<IProtoResponse> future =
+        balancer
+            .getNext()
+            .thenCompose(
+                c ->
+                    c.eval(
+                        expression,
+                        TarantoolJacksonMapping.toValue(args),
+                        formats == null
+                            ? null
+                            : TarantoolJacksonMapping.toValueWithKeySerializer(formats),
+                        convertEvalOptions(opts)));
 
     return TarantoolJacksonMapping.convertFutureResult(future, entity);
   }
