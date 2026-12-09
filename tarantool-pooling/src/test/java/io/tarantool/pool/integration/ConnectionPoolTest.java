@@ -49,8 +49,8 @@ import io.tarantool.core.ManagedResource;
 import io.tarantool.core.connection.ConnectionFactory;
 import io.tarantool.core.connection.exceptions.ConnectionException;
 import io.tarantool.core.protocol.BoxIterator;
-import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 import io.tarantool.pool.HeartbeatEvent;
 import io.tarantool.pool.HeartbeatOpts;
 import io.tarantool.pool.IProtoClientPool;
@@ -584,7 +584,7 @@ public class ConnectionPoolTest extends BasePoolTest {
                 .withTag("node-b")
                 .build()));
 
-    IProtoRequestOpts opts = IProtoRequestOpts.empty().withRequestTimeout(1000);
+    IProtoCallRequestOpts opts = IProtoCallRequestOpts.empty().withRequestTimeout(1000);
     ArrayValue args =
         ValueFactory.newArray(ValueFactory.newString("one"), ValueFactory.newInteger(1));
     List<CompletableFuture<IProtoResponse>> futures = new ArrayList<>();

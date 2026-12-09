@@ -54,6 +54,7 @@ import io.tarantool.core.protocol.TransactionIsolationLevel;
 import io.tarantool.core.protocol.fsm.IProtoStateMachine;
 import io.tarantool.core.protocol.fsm.RequestStateMachine;
 import io.tarantool.core.protocol.fsm.WatcherStateMachine;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 import io.tarantool.core.protocol.requests.IProtoAuth;
 import io.tarantool.core.protocol.requests.IProtoBegin;
 import io.tarantool.core.protocol.requests.IProtoCall;
@@ -495,24 +496,38 @@ public class IProtoClientImpl implements IProtoClient {
 
   @Override
   public CompletableFuture<IProtoResponse> call(String function, ArrayValue args) {
-    return call(function, args, DEFAULT_REQUEST_OPTS);
+    return call(function, args, IProtoCallRequestOpts.DEFAULT);
   }
 
   @Override
   public CompletableFuture<IProtoResponse> call(String function, byte[] args) {
-    return call(function, args, null, DEFAULT_REQUEST_OPTS);
+    return call(function, args, null, IProtoCallRequestOpts.DEFAULT);
   }
 
+  @Deprecated
   @Override
   public CompletableFuture<IProtoResponse> call(
       String function, ArrayValue args, IProtoRequestOpts opts) {
-    return runRequest(new IProtoCall(function, args, opts.getStreamId()), opts);
+    return call(function, args, IProtoCallRequestOpts.from(opts));
+  }
+
+  @Deprecated
+  @Override
+  public CompletableFuture<IProtoResponse> call(
+      String function, byte[] args, byte[] formats, IProtoRequestOpts opts) {
+    return call(function, args, formats, IProtoCallRequestOpts.from(opts));
   }
 
   @Override
   public CompletableFuture<IProtoResponse> call(
-      String function, byte[] args, byte[] formats, IProtoRequestOpts opts) {
-    return runRequest(new IProtoCall(function, args, formats, opts.getStreamId()), opts);
+      String function, ArrayValue args, IProtoCallRequestOpts opts) {
+    return runRequest(new IProtoCall(function, args, opts), opts);
+  }
+
+  @Override
+  public CompletableFuture<IProtoResponse> call(
+      String function, byte[] args, byte[] formats, IProtoCallRequestOpts opts) {
+    return runRequest(new IProtoCall(function, args, formats, opts), opts);
   }
 
   @Override
