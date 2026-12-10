@@ -33,7 +33,6 @@
         <commons-codec.version>1.23.0</commons-codec.version>
         <commons-io.version>2.22.0</commons-io.version>
         <instancio.version>5.6.0</instancio.version>
-        <jsonschema2pojo.version>1.3.3</jsonschema2pojo.version>
         <opentelemetry.version>1.67.0</opentelemetry.version>
         <mockito.version>4.8.1</mockito.version>
     </properties>
@@ -198,19 +197,6 @@
                 <groupId>com.google.protobuf</groupId>
                 <artifactId>protobuf-java</artifactId>
                 <version>${protobuf.version}</version>
-            </dependency>
-
-            <!-- JSON Schema to POJO -->
-            <dependency>
-                <groupId>org.jsonschema2pojo</groupId>
-                <artifactId>jsonschema2pojo-core</artifactId>
-                <version>${jsonschema2pojo.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>org.jsonschema2pojo</groupId>
-                <artifactId>jsonschema2pojo-maven-plugin</artifactId>
-                <version>${jsonschema2pojo.version}</version>
             </dependency>
 
             <!-- Test dependencies -->
