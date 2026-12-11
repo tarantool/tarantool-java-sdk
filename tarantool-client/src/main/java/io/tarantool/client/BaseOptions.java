@@ -21,7 +21,7 @@ public class BaseOptions implements Options {
    *
    * <p>Default value: {@value #DEFAULT_TIMEOUT} milliseconds.
    */
-  private final long timeout;
+  protected final long timeout;
 
   /**
    * Stream id for operation.
@@ -32,7 +32,7 @@ public class BaseOptions implements Options {
    *     href="https://www.tarantool.io/ru/doc/latest/dev_guide/internals/iproto/streams/">Tarantool
    *     documentation</a>
    */
-  private final Long streamId;
+  protected final Long streamId;
 
   /**
    * This constructor creates options based on the passed parameters.
@@ -80,12 +80,12 @@ public class BaseOptions implements Options {
     /**
      * @see BaseOptions#timeout
      */
-    private long timeout = DEFAULT_TIMEOUT;
+    protected long timeout = DEFAULT_TIMEOUT;
 
     /**
      * @see BaseOptions#streamId
      */
-    private Long streamId;
+    protected Long streamId;
 
     /**
      * Sets the {@link BaseOptions#timeout} parameter (in milliseconds) when constructing an

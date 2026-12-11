@@ -13,8 +13,8 @@ import java.util.concurrent.CompletableFuture;
 import io.tarantool.balancer.TarantoolBalancer;
 import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolSpace;
-import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
 import io.tarantool.mapping.TarantoolJacksonMapping;
 import io.tarantool.pool.IProtoClientPool;
 
@@ -77,7 +77,7 @@ abstract class IProtoCallClusterSpace extends AbstractTarantoolSpace implements 
                     functionName,
                     TarantoolJacksonMapping.toValue(withSpaceName(args)),
                     null,
-                    IProtoRequestOpts.empty()
+                    IProtoCallRequestOpts.empty()
                         .withRequestTimeout(options.getTimeout())
                         .withStreamId(options.getStreamId())));
   }

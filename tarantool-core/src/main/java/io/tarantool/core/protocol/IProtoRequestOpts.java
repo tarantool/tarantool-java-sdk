@@ -14,7 +14,7 @@ public class IProtoRequestOpts {
   private long requestTimeoutMs;
   private Long streamId;
 
-  private IProtoRequestOpts() {
+  protected IProtoRequestOpts() {
     requestTimeoutMs = 3_000L;
   }
 

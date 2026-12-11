@@ -21,6 +21,8 @@ import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.core.protocol.TransactionIsolationLevel;
+import io.tarantool.core.protocol.opts.IProtoCallRequestOpts;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 import io.tarantool.core.protocol.requests.SelectAfterMode;
 
 public interface IProtoClient {
@@ -162,20 +164,56 @@ public interface IProtoClient {
 
   CompletableFuture<IProtoResponse> call(String function, byte[] args);
 
+  /**
+   * @deprecated use {@link #call(String, ArrayValue, IProtoCallRequestOpts)} instead.
+   */
+  @Deprecated
   CompletableFuture<IProtoResponse> call(String function, ArrayValue args, IProtoRequestOpts opts);
 
+  /**
+   * @deprecated use {@link #call(String, byte[], byte[], IProtoCallRequestOpts)}
+   */
+  @Deprecated
   CompletableFuture<IProtoResponse> call(
       String function, byte[] args, byte[] formats, IProtoRequestOpts opts);
+
+  default CompletableFuture<IProtoResponse> call(
+      String function, ArrayValue args, IProtoCallRequestOpts opts) {
+    throw new UnsupportedOperationException();
+  }
+
+  default CompletableFuture<IProtoResponse> call(
+      String function, byte[] args, byte[] formats, IProtoCallRequestOpts opts) {
+    throw new UnsupportedOperationException();
+  }
 
   CompletableFuture<IProtoResponse> eval(String expression, ArrayValue args);
 
   CompletableFuture<IProtoResponse> eval(String expression, byte[] args);
 
+  /**
+   * @deprecated use {@link #eval(String, ArrayValue, IProtoEvalRequestOpts)} instead.
+   */
+  @Deprecated
   CompletableFuture<IProtoResponse> eval(
       String expression, ArrayValue args, IProtoRequestOpts opts);
 
+  /**
+   * @deprecated use {@link #eval(String, byte[], byte[], IProtoEvalRequestOpts)} instead.
+   */
+  @Deprecated
   CompletableFuture<IProtoResponse> eval(
       String expression, byte[] args, byte[] formats, IProtoRequestOpts opts);
+
+  default CompletableFuture<IProtoResponse> eval(
+      String expression, ArrayValue args, IProtoEvalRequestOpts opts) {
+    throw new UnsupportedOperationException();
+  }
+
+  default CompletableFuture<IProtoResponse> eval(
+      String expression, byte[] args, byte[] formats, IProtoEvalRequestOpts opts) {
+    throw new UnsupportedOperationException();
+  }
 
   CompletableFuture<IProtoResponse> execute(
       long statementId, ArrayValue sqlBind, ArrayValue options);

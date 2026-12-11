@@ -26,6 +26,7 @@ public interface IProtoConstant {
   int IPROTO_ERR_SPACE_DOES_NOT_EXIST = 0x24;
   int IPROTO_ERR_TUPLE_FOUND = 0x03;
   int IPROTO_ERR_UNKNOWN = 0x00;
+  int IPROTO_ERR_NO_SUCH_THREAD = 0x12b;
   int IPROTO_EVENT = 0x4c;
   int IPROTO_EVENT_DATA = 0x58;
   int IPROTO_EVENT_KEY = 0x57;
@@ -44,6 +45,7 @@ public interface IProtoConstant {
   int IPROTO_STMT_ID = 0x43;
   int IPROTO_STREAM_ID = 0x0a;
   int IPROTO_SYNC_ID = 0x01;
+  int IPROTO_THREAD_ID = 0x0b;
   int IPROTO_TUPLE_FORMATS = 0x60;
   int IPROTO_VERSION = 0x54;
 
@@ -105,6 +107,7 @@ public interface IProtoConstant {
   Value MP_IPROTO_STMT_ID = ValueFactory.newInteger(IPROTO_STMT_ID);
   Value MP_IPROTO_STREAM_ID = ValueFactory.newInteger(IPROTO_STREAM_ID);
   Value MP_IPROTO_SYNC_ID = ValueFactory.newInteger(IPROTO_SYNC_ID);
+  Value MP_IPROTO_THREAD_ID = ValueFactory.newInteger(IPROTO_THREAD_ID);
   Value MP_IPROTO_TIMEOUT = ValueFactory.newInteger(0x56);
   Value MP_IPROTO_TUPLE = ValueFactory.newInteger(0x21);
   Value MP_IPROTO_TXN_ISOLATION = ValueFactory.newInteger(0x59);
@@ -134,6 +137,8 @@ public interface IProtoConstant {
   byte[] RAW_IPROTO_SQL_TEXT = new byte[] {64};
   byte[] RAW_IPROTO_STMT_ID = new byte[] {67};
   byte[] RAW_IPROTO_SYNC_ID = new byte[] {1};
+  byte[] RAW_IPROTO_THREAD_ID = new byte[] {0x0b};
+  byte[] RAW_IPROTO_STREAM_ID = new byte[] {0x0a};
   byte[] RAW_IPROTO_TIMEOUT = new byte[] {86};
   byte[] RAW_IPROTO_TUPLE = new byte[] {33};
   byte[] RAW_IPROTO_TXN_ISOLATION = new byte[] {89};

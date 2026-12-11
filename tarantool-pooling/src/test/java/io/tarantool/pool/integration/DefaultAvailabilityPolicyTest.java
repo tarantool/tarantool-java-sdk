@@ -48,6 +48,7 @@ import io.tarantool.core.IProtoClientImpl;
 import io.tarantool.core.connection.ConnectionFactory;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 import io.tarantool.pool.HeartbeatEvent;
 import io.tarantool.pool.HeartbeatOpts;
 import io.tarantool.pool.availability.heartbeat.DefaultAvailabilityPolicy;
@@ -81,7 +82,9 @@ public class DefaultAvailabilityPolicyTest extends BasePoolTest {
   /** The ping that is visible on the server side: it increments the counter of the calls. */
   private static final BiFunction<
           IProtoClient, IProtoRequestOpts, CompletableFuture<IProtoResponse>>
-      COUNTING_PING = (client, opts) -> client.eval("inc()", ValueFactory.emptyArray(), opts);
+      COUNTING_PING =
+          (client, opts) ->
+              client.eval("inc()", ValueFactory.emptyArray(), IProtoEvalRequestOpts.from(opts));
 
   protected static final Bootstrap bootstrap =
       new Bootstrap()
@@ -581,7 +584,10 @@ public class DefaultAvailabilityPolicyTest extends BasePoolTest {
             countingOpts()
                 .withPingFunction(
                     (client, opts) ->
-                        client.eval("fail_by_box_error()", ValueFactory.emptyArray(), opts))
+                        client.eval(
+                            "fail_by_box_error()",
+                            ValueFactory.emptyArray(),
+                            IProtoEvalRequestOpts.from(opts)))
                 .withWindowSize(1)
                 .withInvalidationThreshold(1)
                 .withDeathThreshold(Integer.MAX_VALUE),

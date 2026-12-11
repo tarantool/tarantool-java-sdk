@@ -22,6 +22,12 @@
   `InstanceConnectionGroup.java` class, which determines whether connections should be immediately
   after initialization or not. The methods `InstanceConnectionGroup#eager()` and
   `InstanceConnectionGroup#lazy()` allow to specify the desired usage.
+- Added `CallOptions`/`BaseCallOptions` for `TarantoolClient.call(...)` (Tarantool 3.8.0+),
+  exposing the target application thread via `BaseCallOptions.builder().withThreadId(Long)`. The
+  `call(..., Options)` overloads are now deprecated in favor of `call(..., CallOptions)`.
+- Added `EvalOptions`/`BaseEvalOptions` for `TarantoolClient.eval(...)` (Tarantool 3.8.0+),
+  exposing the target application thread via `BaseEvalOptions.builder().withThreadId(Long)`. The
+  `eval(..., Options)` overloads are now deprecated in favor of `eval(..., EvalOptions)`.
 
 ### Bug fixes
 
@@ -43,6 +49,14 @@
 - Added processing
   for [MP_ERROR](https://www.tarantool.io/en/doc/latest/reference/internals/msgpack_extensions/#the-error-type),
   which is returned as an object within a response of type OK.
+- Added `IPROTO_THREAD_ID` header field support for `call` requests (Tarantool 3.8.0+), allowing
+  the target application thread to be selected via `IProtoCallRequestOpts.withThreadId(Long)`. The
+  `call(..., IProtoRequestOpts)` overloads are now deprecated in favor of
+  `call(..., IProtoCallRequestOpts)`.
+- Added `IPROTO_THREAD_ID` header field support for `eval` requests (Tarantool 3.8.0+), allowing
+  the target application thread to be selected via `IProtoEvalRequestOpts.withThreadId(Long)`. The
+  `eval(..., IProtoRequestOpts)` overloads are now deprecated in favor of
+  `eval(..., IProtoEvalRequestOpts)`.
 
 ### Testcontainers
 

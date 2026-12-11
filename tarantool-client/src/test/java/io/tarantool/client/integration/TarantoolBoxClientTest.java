@@ -76,9 +76,10 @@ import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TYPE_UPS
 import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_FUNCTION_NAME;
 import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_TUPLE;
 import static io.tarantool.mapping.BaseTarantoolJacksonMapping.objectMapper;
+import io.tarantool.client.BaseCallOptions;
 import io.tarantool.client.BaseOptions;
+import io.tarantool.client.CallOptions;
 import io.tarantool.client.ClientType;
-import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolSpace;
 import io.tarantool.client.TarantoolVersion;
 import io.tarantool.client.box.TarantoolBoxClient;
@@ -331,7 +332,7 @@ public class TarantoolBoxClientTest extends BaseTest {
                 })
             .build();
 
-    Options options = BaseOptions.builder().withTimeout(1_000L).build();
+    CallOptions options = BaseCallOptions.builder().withTimeout(1_000L).build();
     Exception ex =
         assertThrows(
             CompletionException.class,
@@ -1871,7 +1872,7 @@ public class TarantoolBoxClientTest extends BaseTest {
     System.out.println("Sent successful request trace to Jaeger");
 
     // Test timeout scenario
-    Options timeoutOptions = BaseOptions.builder().withTimeout(100L).build();
+    CallOptions timeoutOptions = BaseCallOptions.builder().withTimeout(100L).build();
 
     Exception ex =
         assertThrows(

@@ -16,58 +16,123 @@ import org.msgpack.value.MapValue;
 import org.msgpack.value.Value;
 import org.msgpack.value.ValueFactory;
 
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TUPLE_FORMATS;
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TYPE_EVAL;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_EXPR;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_TUPLE;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_EXPR;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_TUPLE;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_TYPE_EVAL;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_MAP_HEADER_WITH_THREE_ITEMS;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_MAP_HEADER_WITH_TWO_ITEMS;
+import io.tarantool.core.protocol.opts.IProtoEvalRequestOpts;
 
 public class IProtoEval extends IProtoBaseRequest {
 
   private final String expression;
+  private final Long threadId;
   private ArrayValue args;
   private byte[] rawArgs;
   private byte[] rawFormats;
 
+  @Deprecated
   public IProtoEval(String expression, ArrayValue args, Long streamId) {
     this.expression = expression;
     this.args = args;
     this.setStreamId(streamId);
+    this.threadId = null;
   }
 
+  @Deprecated
   public IProtoEval(String expression, byte[] args, Long streamId) {
     this.expression = expression;
     this.rawArgs = args;
     this.rawFormats = null;
     this.setStreamId(streamId);
+    this.threadId = null;
   }
 
+  @Deprecated
   public IProtoEval(String expression, byte[] args, byte[] formats, Long streamId) {
     this.expression = expression;
     this.rawArgs = args;
     this.rawFormats = formats;
     this.setStreamId(streamId);
+    this.threadId = null;
+  }
+
+  public IProtoEval(String expression, ArrayValue args, IProtoEvalRequestOpts opts) {
+    this.expression = expression;
+    this.args = args;
+    this.setStreamId(opts.getStreamId());
+    this.threadId = opts.threadId();
+  }
+
+  public IProtoEval(String expression, byte[] args, IProtoEvalRequestOpts opts) {
+    this.expression = expression;
+    this.rawArgs = args;
+    this.rawFormats = null;
+    this.setStreamId(opts.getStreamId());
+    this.threadId = opts.threadId();
+  }
+
+  public IProtoEval(String expression, byte[] args, byte[] formats, IProtoEvalRequestOpts opts) {
+    this.expression = expression;
+    this.rawArgs = args;
+    this.rawFormats = formats;
+    this.setStreamId(opts.getStreamId());
+    this.threadId = opts.threadId();
+  }
+
+  @Override
+  protected void packHeader(MessageBufferPacker packer) throws IOException {
+    final int size;
+    if (streamId == null && threadId == null) {
+      size = 2;
+    } else if (streamId == null || threadId == null) {
+      size = 3;
+    } else {
+      size = 4;
+    }
+
+    packer.packMapHeader(size);
+    packer.addPayload(IProtoConstant.RAW_IPROTO_REQUEST_TYPE);
+    packer.addPayload(getRequestTypeRaw());
+
+    packer.addPayload(IProtoConstant.RAW_IPROTO_SYNC_ID);
+    packer.packLong(syncId);
+
+    if (streamId != null) {
+      packer.addPayload(IProtoConstant.RAW_IPROTO_STREAM_ID);
+      packer.packLong(streamId);
+    }
+
+    if (threadId != null) {
+      packer.addPayload(IProtoConstant.RAW_IPROTO_THREAD_ID);
+      packer.packLong(threadId);
+    }
+  }
+
+  @Override
+  public MapValue getHeader() {
+    Map<Value, Value> map = new HashMap<>();
+    map.put(IProtoConstant.MP_IPROTO_REQUEST_TYPE, ValueFactory.newInteger(getRequestType()));
+    map.put(IProtoConstant.MP_IPROTO_SYNC_ID, ValueFactory.newInteger(getSyncId()));
+    if (streamId != null) {
+      map.put(IProtoConstant.MP_IPROTO_STREAM_ID, ValueFactory.newInteger(streamId));
+    }
+    if (threadId != null) {
+      map.put(IProtoConstant.MP_IPROTO_THREAD_ID, ValueFactory.newInteger(threadId));
+    }
+    return ValueFactory.newMap(map);
   }
 
   @Override
   public byte[] getPacket(MessageBufferPacker packer) throws IOException {
     preparePacker(packer);
     if (rawFormats == null) {
-      packer.addPayload(RAW_MAP_HEADER_WITH_TWO_ITEMS);
+      packer.addPayload(IProtoConstant.RAW_MAP_HEADER_WITH_TWO_ITEMS);
     } else {
-      packer.addPayload(RAW_MAP_HEADER_WITH_THREE_ITEMS);
-      packer.packInt(IPROTO_TUPLE_FORMATS); // key
+      packer.addPayload(IProtoConstant.RAW_MAP_HEADER_WITH_THREE_ITEMS);
+      packer.packInt(IProtoConstant.IPROTO_TUPLE_FORMATS); // key
       packer.addPayload(rawFormats); // value
     }
 
-    packer.addPayload(RAW_IPROTO_EXPR); // key
+    packer.addPayload(IProtoConstant.RAW_IPROTO_EXPR); // key
     packer.packString(expression); // value
 
-    packer.addPayload(RAW_IPROTO_TUPLE); // key
+    packer.addPayload(IProtoConstant.RAW_IPROTO_TUPLE); // key
     packValue(packer, rawArgs, args); // value
 
     return getPacketFromBase(packer);
@@ -80,19 +145,19 @@ public class IProtoEval extends IProtoBaseRequest {
     }
 
     Map<Value, Value> map = new HashMap<>();
-    map.put(MP_IPROTO_EXPR, ValueFactory.newString(expression));
-    map.put(MP_IPROTO_TUPLE, args);
+    map.put(IProtoConstant.MP_IPROTO_EXPR, ValueFactory.newString(expression));
+    map.put(IProtoConstant.MP_IPROTO_TUPLE, args);
     return ValueFactory.newMap(map);
   }
 
   @Override
   protected byte[] getRequestTypeRaw() {
-    return RAW_IPROTO_TYPE_EVAL;
+    return IProtoConstant.RAW_IPROTO_TYPE_EVAL;
   }
 
   @Override
   public int getRequestType() {
-    return IPROTO_TYPE_EVAL;
+    return IProtoConstant.IPROTO_TYPE_EVAL;
   }
 
   @Override
@@ -105,8 +170,11 @@ public class IProtoEval extends IProtoBaseRequest {
           .append(", expr = ")
           .append(expression)
           .append(", args = ")
-          .append(args != null ? args : Arrays.toString(rawArgs))
-          .append(")");
+          .append(args != null ? args : Arrays.toString(rawArgs));
+      if (threadId != null) {
+        this.stringBuilder.append(", threadId = ").append(threadId);
+      }
+      this.stringBuilder.append(")");
     }
     return this.stringBuilder.toString();
   }
