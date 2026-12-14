@@ -17,14 +17,14 @@ import org.msgpack.value.Value;
 import org.msgpack.value.ValueFactory;
 
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TYPE_EXECUTE;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_OPTIONS;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_BIND;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_TEXT;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_STMT_ID;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_OPTIONS;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_BIND;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_TEXT;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_STMT_ID;
+import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_OPTIONS;
+import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_SQL_BIND;
+import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_SQL_TEXT;
+import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_STMT_ID;
+import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_OPTIONS;
+import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_SQL_BIND;
+import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_SQL_TEXT;
+import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_STMT_ID;
 import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_TYPE_EXECUTE;
 import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_MAP_HEADER_WITH_THREE_ITEMS;
 
@@ -85,17 +85,17 @@ public class IProtoExecute extends IProtoBaseRequest {
     packer.addPayload(RAW_MAP_HEADER_WITH_THREE_ITEMS);
 
     if (withStatementId) {
-      packer.addPayload(RAW_IPROTO_STMT_ID); // key
+      packer.addPayload(RAW_IPROTO_SQL_STMT_ID); // key
       packer.packLong(statementId); // value
     } else {
-      packer.addPayload(RAW_IPROTO_SQL_TEXT);
+      packer.addPayload(RAW_IPROTO_SQL_SQL_TEXT);
       packer.packString(statementText);
     }
 
-    packer.addPayload(RAW_IPROTO_SQL_BIND); // key
+    packer.addPayload(RAW_IPROTO_SQL_SQL_BIND); // key
     packValue(packer, rawSqlBind, sqlBind); // value
 
-    packer.addPayload(RAW_IPROTO_OPTIONS); // key
+    packer.addPayload(RAW_IPROTO_SQL_OPTIONS); // key
     packValue(packer, rawOptions, options); // value
 
     return getPacketFromBase(packer);
@@ -105,12 +105,12 @@ public class IProtoExecute extends IProtoBaseRequest {
   public MapValue getBody() {
     Map<Value, Value> map = new HashMap<>();
     if (withStatementId) {
-      map.put(MP_IPROTO_STMT_ID, ValueFactory.newInteger(statementId));
+      map.put(MP_IPROTO_SQL_STMT_ID, ValueFactory.newInteger(statementId));
     } else {
-      map.put(MP_IPROTO_SQL_TEXT, ValueFactory.newString(statementText));
+      map.put(MP_IPROTO_SQL_SQL_TEXT, ValueFactory.newString(statementText));
     }
-    map.put(MP_IPROTO_SQL_BIND, sqlBind);
-    map.put(MP_IPROTO_OPTIONS, options);
+    map.put(MP_IPROTO_SQL_SQL_BIND, sqlBind);
+    map.put(MP_IPROTO_SQL_OPTIONS, options);
     return ValueFactory.newMap(map);
   }
 

@@ -79,7 +79,7 @@ public interface TarantoolBoxClient extends TarantoolClient {
    * session cache using default request options.
    *
    * <p>Under the hood, this sends an {@link IProtoConstant#IPROTO_TYPE_PREPARE} request containing
-   * only the {@link IProtoConstant#IPROTO_STMT_ID} key.
+   * only the {@link IProtoConstant#IPROTO_SQL_STMT_ID} key.
    *
    * @param statementId the unique identifier of the prepared statement returned by {@code prepare}
    * @return a {@link CompletableFuture} that completes normally when the statement is deallocated,
@@ -96,7 +96,7 @@ public interface TarantoolBoxClient extends TarantoolClient {
    * session cache using default request options.
    *
    * <p>Under the hood, this sends an {@link IProtoConstant#IPROTO_TYPE_PREPARE} request containing
-   * only the {@link IProtoConstant#IPROTO_STMT_ID} key.
+   * only the {@link IProtoConstant#IPROTO_SQL_STMT_ID} key.
    *
    * @param statementId the unique identifier of the prepared statement returned by {@code prepare}
    * @param options request execution options
