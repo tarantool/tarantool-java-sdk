@@ -15,8 +15,8 @@ import org.msgpack.value.Value;
 import org.msgpack.value.ValueFactory;
 
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TYPE_PREPARE;
-import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_TEXT;
-import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_TEXT;
+import static io.tarantool.core.protocol.requests.IProtoConstant.MP_IPROTO_SQL_SQL_TEXT;
+import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_SQL_SQL_TEXT;
 import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_IPROTO_TYPE_PREPARE;
 import static io.tarantool.core.protocol.requests.IProtoConstant.RAW_MAP_HEADER_WITH_ONE_ITEM;
 
@@ -35,7 +35,7 @@ public class IProtoPrepare extends IProtoBaseRequest {
     preparePacker(packer);
     packer.addPayload(RAW_MAP_HEADER_WITH_ONE_ITEM);
 
-    packer.addPayload(RAW_IPROTO_SQL_TEXT); // key
+    packer.addPayload(RAW_IPROTO_SQL_SQL_TEXT); // key
     packer.packString(statementText); // value
 
     return getPacketFromBase(packer);
@@ -44,7 +44,7 @@ public class IProtoPrepare extends IProtoBaseRequest {
   @Override
   public MapValue getBody() {
     Map<Value, Value> map = new HashMap<>();
-    map.put(MP_IPROTO_SQL_TEXT, ValueFactory.newString(statementText));
+    map.put(MP_IPROTO_SQL_SQL_TEXT, ValueFactory.newString(statementText));
     return ValueFactory.newMap(map);
   }
 

@@ -37,6 +37,14 @@ public interface IProtoConstant {
    */
   int IPROTO_ERR_WRONG_QUERY_ID = 0xd3;
 
+  /**
+   * Tarantool error code {@code ER_SQL_SYNTAX_NEAR_TOKEN}.
+   *
+   * <p>Returned when preparing or executing a SQL query that contains a syntax error (e.g., invalid
+   * keyword order, unquoted reserved identifiers, or malformed SQL text).
+   */
+  int IPROTO_ERR_SQL_SYNTAX_NEAR_TOKEN = 0xb8;
+
   int IPROTO_EVENT = 0x4c;
   int IPROTO_EVENT_DATA = 0x58;
   int IPROTO_EVENT_KEY = 0x57;
@@ -52,7 +60,6 @@ public interface IProtoConstant {
   int IPROTO_SELECT = 0x01;
   int IPROTO_SPACE_ID = 0x10;
   int IPROTO_SPACE_NAME = 0x5e;
-  int IPROTO_STMT_ID = 0x43;
   int IPROTO_STREAM_ID = 0x0a;
   int IPROTO_SYNC_ID = 0x01;
   int IPROTO_THREAD_ID = 0x0b;
@@ -86,6 +93,136 @@ public interface IProtoConstant {
   byte IPROTO_EXT_INTERVAL = 0x06;
   byte IPROTO_EXT_TUPLE = 0x07;
 
+  // SQL-specific
+  /**
+   * SQL statement text
+   *
+   * @apiNote MP_STR
+   */
+  int IPROTO_SQL_SQL_TEXT = 0x40;
+
+  /**
+   * Identifier of the prepared statement.
+   *
+   * @apiNote MP_INT
+   */
+  int IPROTO_SQL_STMT_ID = 0x43;
+
+  /**
+   * SQL transaction options. Usually empty.
+   *
+   * @apiNote MP_ARRAY
+   */
+  int IPROTO_SQL_OPTIONS = 0x2b;
+
+  /**
+   * SQL transaction metadata.
+   *
+   * @apiNote MP_ARRAY of MP_MAP items
+   */
+  int IPROTO_SQL_METADATA = 0x32;
+
+  /**
+   * Field name. Nested in {@link #IPROTO_SQL_METADATA}.
+   *
+   * @apiNote MP_STR
+   * @see #IPROTO_SQL_METADATA
+   */
+  int IPROTO_SQL_FIELD_NAME = 0x00;
+
+  /**
+   * Field type. Nested in {@link #IPROTO_SQL_METADATA}.
+   *
+   * @apiNote MP_STR
+   * @see #IPROTO_SQL_METADATA
+   */
+  int IPROTO_SQL_FIELD_TYPE = 0x01;
+
+  /**
+   * Field collation. Nested in {@link #IPROTO_SQL_METADATA}.
+   *
+   * @apiNote MP_STR
+   * @see #IPROTO_SQL_METADATA
+   */
+  int IPROTO_SQL_FIELD_COLL = 0x02;
+
+  /**
+   * True if the field is nullable. Nested in {@link #IPROTO_SQL_METADATA}.
+   *
+   * @apiNote MP_BOOL
+   * @see #IPROTO_SQL_METADATA
+   */
+  int IPROTO_SQL_FIELD_IS_NULLABLE = 0x03;
+
+  /**
+   * True if the field is auto-incremented. Nested in {@link #IPROTO_SQL_METADATA}.
+   *
+   * @apiNote MP_BOOL
+   * @see #IPROTO_SQL_METADATA
+   */
+  int IPROTO_SQL_FIELD_IS_AUTOINCREMENT = 0x04;
+
+  /**
+   * Original expression under {@code SELECT}. Nested in {@link #IPROTO_SQL_METADATA}.
+   *
+   * @apiNote MP_STR or MP_NIL
+   * @see #IPROTO_SQL_METADATA
+   * @see <a
+   *     href="https://www.tarantool.io/en/doc/latest/reference/reference_lua/box_sql/execute/#box-sql-if-full-metadata">Documentation</a>
+   */
+  int IPROTO_SQL_FIELD_SPAN = 0x05;
+
+  /**
+   * Bind variable names and types.
+   *
+   * @apiNote MP_ARRAY
+   */
+  int IPROTO_SQL_BIND_METADATA = 0x33;
+
+  /**
+   * Number of parameters to bind.
+   *
+   * @apiNote MP_INT
+   */
+  int IPROTO_SQL_BIND_COUNT = 0x34;
+
+  /**
+   * Parameter values to match {@code ?} placeholders or {@code :name} placeholders.
+   *
+   * <p>{@link #IPROTO_SQL_SQL_BIND} is an array of parameter values to match {@code ?} placeholders
+   * or {@code :name} placeholders. It can contain values of any type, including MP_MAP.
+   *
+   * <ul>
+   *   <li>Values that are not {@code MP_MAP} replace the {@code ?} placeholders in the request.
+   *   <li>{@code MP_MAP} values must have the format {@code {[name] = value}}, where name is the
+   *       named parameter in the request.
+   * </ul>
+   *
+   * <p>
+   *
+   * @apiNote MP_ARRAY.
+   */
+  int IPROTO_SQL_SQL_BIND = 0x41;
+
+  /**
+   * Additional SQL-related parameters.
+   *
+   * @apiNote MP_MAP
+   */
+  int IPROTO_SQL_SQL_INFO = 0x42;
+
+  /**
+   * Number of changed rows. Is {@code 0} for statements that do not change rows. Nested in {@link
+   * #IPROTO_SQL_SQL_INFO}.
+   */
+  int IPROTO_SQL_SQL_INFO_ROW_COUNT = 0x00;
+
+  /**
+   * New primary key value (or values) for an {@code INSERT} in a table defined with {@code PRIMARY
+   * KEY AUTOINCREMENT}. Nested in {@link #IPROTO_SQL_SQL_INFO}.
+   */
+  int IPROTO_SQL_SQL_INFO_AUTO_INCREMENT_IDS = 0x01;
+
   Value MP_ERROR_ERRCODE = ValueFactory.newInteger(0x05);
   Value MP_ERROR_ERRNO = ValueFactory.newInteger(0x04);
   Value MP_ERROR_FIELDS = ValueFactory.newInteger(0x06);
@@ -108,13 +245,9 @@ public interface IProtoConstant {
   Value MP_IPROTO_LIMIT = ValueFactory.newInteger(IPROTO_LIMIT);
   Value MP_IPROTO_OFFSET = ValueFactory.newInteger(0x13);
   Value MP_IPROTO_OPS = ValueFactory.newInteger(0x28);
-  Value MP_IPROTO_OPTIONS = ValueFactory.newInteger(0x2b);
   Value MP_IPROTO_REQUEST_TYPE = ValueFactory.newInteger(IPROTO_REQUEST_TYPE);
   Value MP_IPROTO_SPACE_ID = ValueFactory.newInteger(IPROTO_SPACE_ID);
   Value MP_IPROTO_SPACE_NAME = ValueFactory.newInteger(IPROTO_SPACE_NAME);
-  Value MP_IPROTO_SQL_BIND = ValueFactory.newInteger(0x41);
-  Value MP_IPROTO_SQL_TEXT = ValueFactory.newInteger(0x40);
-  Value MP_IPROTO_STMT_ID = ValueFactory.newInteger(IPROTO_STMT_ID);
   Value MP_IPROTO_STREAM_ID = ValueFactory.newInteger(IPROTO_STREAM_ID);
   Value MP_IPROTO_SYNC_ID = ValueFactory.newInteger(IPROTO_SYNC_ID);
   Value MP_IPROTO_THREAD_ID = ValueFactory.newInteger(IPROTO_THREAD_ID);
@@ -123,6 +256,26 @@ public interface IProtoConstant {
   Value MP_IPROTO_TXN_ISOLATION = ValueFactory.newInteger(0x59);
   Value MP_IPROTO_USER_NAME = ValueFactory.newInteger(0x23);
   Value MP_IPROTO_VERSION = ValueFactory.newInteger(IPROTO_VERSION);
+
+  // SQL-specific
+  Value MP_IPROTO_SQL_SQL_TEXT = ValueFactory.newInteger(IPROTO_SQL_SQL_TEXT);
+  Value MP_IPROTO_SQL_STMT_ID = ValueFactory.newInteger(IPROTO_SQL_STMT_ID);
+  Value MP_IPROTO_SQL_OPTIONS = ValueFactory.newInteger(IPROTO_SQL_OPTIONS);
+  Value MP_IPROTO_SQL_METADATA = ValueFactory.newInteger(IPROTO_SQL_METADATA);
+  Value MP_IPROTO_SQL_FIELD_NAME = ValueFactory.newInteger(IPROTO_SQL_FIELD_NAME);
+  Value MP_IPROTO_SQL_FIELD_TYPE = ValueFactory.newInteger(IPROTO_SQL_FIELD_TYPE);
+  Value MP_IPROTO_SQL_FIELD_COLL = ValueFactory.newInteger(IPROTO_SQL_FIELD_COLL);
+  Value MP_IPROTO_SQL_FIELD_IS_NULLABLE = ValueFactory.newInteger(IPROTO_SQL_FIELD_IS_NULLABLE);
+  Value MP_IPROTO_SQL_FIELD_IS_AUTOINCREMENT =
+      ValueFactory.newInteger(IPROTO_SQL_FIELD_IS_AUTOINCREMENT);
+  Value MP_IPROTO_SQL_FIELD_SPAN = ValueFactory.newInteger(IPROTO_SQL_FIELD_SPAN);
+  Value MP_IPROTO_SQL_BIND_METADATA = ValueFactory.newInteger(IPROTO_SQL_BIND_METADATA);
+  Value MP_IPROTO_SQL_BIND_COUNT = ValueFactory.newInteger(IPROTO_SQL_BIND_COUNT);
+  Value MP_IPROTO_SQL_SQL_BIND = ValueFactory.newInteger(IPROTO_SQL_SQL_BIND);
+  Value MP_IPROTO_SQL_SQL_INFO = ValueFactory.newInteger(IPROTO_SQL_SQL_INFO);
+  Value MP_IPROTO_SQL_SQL_INFO_ROW_COUNT = ValueFactory.newInteger(IPROTO_SQL_SQL_INFO_ROW_COUNT);
+  Value MP_IPROTO_SQL_SQL_INFO_AUTO_INCREMENT_IDS =
+      ValueFactory.newInteger(IPROTO_SQL_SQL_INFO_AUTO_INCREMENT_IDS);
 
   byte[] RAW_IPROTO_AFTER_POSITION = new byte[] {46};
   byte[] RAW_IPROTO_AFTER_TUPLE = new byte[] {47};
@@ -141,11 +294,7 @@ public interface IProtoConstant {
   byte[] RAW_IPROTO_LIMIT = new byte[] {18};
   byte[] RAW_IPROTO_OFFSET = new byte[] {19};
   byte[] RAW_IPROTO_OPS = new byte[] {40};
-  byte[] RAW_IPROTO_OPTIONS = new byte[] {43};
   byte[] RAW_IPROTO_REQUEST_TYPE = new byte[] {0};
-  byte[] RAW_IPROTO_SQL_BIND = new byte[] {65};
-  byte[] RAW_IPROTO_SQL_TEXT = new byte[] {64};
-  byte[] RAW_IPROTO_STMT_ID = new byte[] {67};
   byte[] RAW_IPROTO_SYNC_ID = new byte[] {1};
   byte[] RAW_IPROTO_THREAD_ID = new byte[] {0x0b};
   byte[] RAW_IPROTO_STREAM_ID = new byte[] {0x0a};
@@ -183,4 +332,10 @@ public interface IProtoConstant {
   byte[] RAW_IPROTO_TYPE_WATCH = new byte[] {74};
   byte[] RAW_IPROTO_TYPE_UNWATCH = new byte[] {75};
   byte[] RAW_IPROTO_TYPE_WATCH_ONCE = new byte[] {77};
+
+  // SQL-specific
+  byte[] RAW_IPROTO_SQL_OPTIONS = new byte[] {43};
+  byte[] RAW_IPROTO_SQL_SQL_BIND = new byte[] {65};
+  byte[] RAW_IPROTO_SQL_SQL_TEXT = new byte[] {64};
+  byte[] RAW_IPROTO_SQL_STMT_ID = new byte[] {67};
 }

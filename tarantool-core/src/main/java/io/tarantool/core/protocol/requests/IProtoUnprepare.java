@@ -54,7 +54,7 @@ public class IProtoUnprepare extends IProtoBaseRequest {
     preparePacker(packer);
     packer.addPayload(IProtoConstant.RAW_MAP_HEADER_WITH_ONE_ITEM);
 
-    packer.addPayload(IProtoConstant.RAW_IPROTO_STMT_ID); // key
+    packer.addPayload(IProtoConstant.RAW_IPROTO_SQL_STMT_ID); // key
     packer.packLong(this.statementId); // value
 
     return getPacketFromBase(packer);
@@ -63,7 +63,7 @@ public class IProtoUnprepare extends IProtoBaseRequest {
   @Override
   public MapValue getBody() {
     Map<Value, Value> map = new HashMap<>();
-    map.put(IProtoConstant.MP_IPROTO_STMT_ID, ValueFactory.newInteger(this.statementId));
+    map.put(IProtoConstant.MP_IPROTO_SQL_STMT_ID, ValueFactory.newInteger(this.statementId));
     return ValueFactory.newMap(map);
   }
 

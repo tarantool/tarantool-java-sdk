@@ -64,7 +64,7 @@ import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_SPAC
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_UNKNOWN;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_OK;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_SCHEMA_VERSION;
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_STMT_ID;
+import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_SQL_STMT_ID;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_TUPLE_FORMATS;
 import io.tarantool.core.IProtoClient;
 import io.tarantool.core.IProtoClientImpl;
@@ -2048,7 +2048,7 @@ public class IProtoClientTest extends BaseTest {
     IProtoResponse prepareResult = client.prepare("SELECT :val").join();
     checkMessageHeader(prepareResult, IPROTO_OK, 4);
 
-    IntegerValue statementId = prepareResult.getBodyIntegerValue(IPROTO_STMT_ID);
+    IntegerValue statementId = prepareResult.getBodyIntegerValue(IPROTO_SQL_STMT_ID);
     IProtoResponse unprepare = client.unprepare(statementId.asLong()).join();
     checkMessageHeader(unprepare, IPROTO_OK, 5);
   }
@@ -2061,7 +2061,7 @@ public class IProtoClientTest extends BaseTest {
     IProtoResponse prepareResult = client.prepare("SELECT :val").join();
     checkMessageHeader(prepareResult, IPROTO_OK, 4);
 
-    IntegerValue statementId = prepareResult.getBodyIntegerValue(IPROTO_STMT_ID);
+    IntegerValue statementId = prepareResult.getBodyIntegerValue(IPROTO_SQL_STMT_ID);
     Value namedParam =
         ValueFactory.newMap(ValueFactory.newString(":val"), ValueFactory.newInteger(42));
     IProtoResponse successExecute =
@@ -2123,7 +2123,7 @@ public class IProtoClientTest extends BaseTest {
     IProtoMessage message =
         client.prepare("select \"id\", \"value\" from seqscan \"space_a\";").get();
     checkMessageHeader(message, IPROTO_OK, 4);
-    IntegerValue statementId = message.getBodyIntegerValue(IPROTO_STMT_ID);
+    IntegerValue statementId = message.getBodyIntegerValue(IPROTO_SQL_STMT_ID);
 
     ArrayValue emptyArrayValue = ValueFactory.newArray();
     message = client.execute(statementId.asLong(), emptyArrayValue, emptyArrayValue).get();
@@ -2221,7 +2221,7 @@ public class IProtoClientTest extends BaseTest {
 
     IProtoMessage message = client.prepare("VALUES (?, ?);").get();
     checkMessageHeader(message, IPROTO_OK, 4);
-    IntegerValue statementId = message.getBodyIntegerValue(IPROTO_STMT_ID);
+    IntegerValue statementId = message.getBodyIntegerValue(IPROTO_SQL_STMT_ID);
 
     ArrayValue sqlBind =
         ValueFactory.newArray(ValueFactory.newInteger(1), ValueFactory.newString("a"));
@@ -2241,7 +2241,7 @@ public class IProtoClientTest extends BaseTest {
 
     IProtoMessage message = client.prepare("VALUES (?, ?);").get();
     checkMessageHeader(message, IPROTO_OK, 4);
-    IntegerValue statementId = message.getBodyIntegerValue(IPROTO_STMT_ID);
+    IntegerValue statementId = message.getBodyIntegerValue(IPROTO_SQL_STMT_ID);
 
     ArrayValue sqlBind =
         ValueFactory.newArray(ValueFactory.newInteger(1), ValueFactory.newString("a"));
