@@ -48,6 +48,24 @@ function create_complex_space(name)
     space:create_index('pk', { parts = { 'id' } })
 end
 
+function create_sql_space(name)
+  local seq = box.schema.sequence.create('test_' .. name .. '_seq', { if_not_exists = true })
+
+  local space = box.schema.space.create(name, {
+      if_not_exists = true,
+      format = {
+          { name = 'id',    type = 'integer', is_nullable = false },
+          { name = 'name',  type = 'string',  is_nullable = false, collation = 'unicode_ci' },
+          { name = 'score', type = 'double',  is_nullable = true }
+      }
+  })
+  space:create_index('primary', {
+      if_not_exists = true,
+      parts = { 'id' },
+      sequence = 'test_' .. name .. '_seq'
+  })
+end
+
 function fail()
     error('Fail!')
 end
@@ -60,6 +78,7 @@ box.once('schema', function()
     create_kv_space('space_a')
     create_kv_space('space_b')
     create_complex_space('person')
+    create_sql_space('test_sql')
 
     box.space.space_b:on_replace(function(old, new, s, op)
         box.session.push(old)
