@@ -36,6 +36,7 @@ pipe_lock = false
 local get_version = utils.get_version
 local create_kv_space = utils.create_kv_space
 local create_complex_space = utils.create_complex_space
+local create_sql_space = utils.create_sql_space
 local fail = utils.fail
 
 ------------------------------------------------------------------------------
@@ -46,6 +47,7 @@ box.once('schema', function()
     create_kv_space('space_a')
     create_kv_space('space_b')
     create_complex_space('person')
+    create_sql_space('test_sql')
 
     box.space.space_b:on_replace(function(old, new, s, op)
         box.session.push(old)
