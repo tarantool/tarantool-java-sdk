@@ -12,6 +12,7 @@ import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolClient;
 import io.tarantool.client.TarantoolVersion;
 import io.tarantool.core.protocol.requests.IProtoConstant;
+import io.tarantool.mapping.sql.PreparedStatementInfo;
 import io.tarantool.schema.TarantoolSchemaFetcher;
 
 /**
@@ -106,4 +107,69 @@ public interface TarantoolBoxClient extends TarantoolClient {
    * @see #unprepare(Long)
    */
   CompletableFuture<Void> unprepare(Long statementId, Options options);
+
+  /**
+   * Prepares (compiles and caches) a SQL statement on the Tarantool server using default request
+   * options.
+   *
+   * <p>Under the hood, this sends an {@link IProtoConstant#IPROTO_TYPE_PREPARE} request containing
+   * the {@link IProtoConstant#IPROTO_SQL_SQL_TEXT} key. The returned {@link PreparedStatementInfo}
+   * contains the generated {@code statementId} (valid within the current connection/session) along
+   * with result column and bind parameter metadata.
+   *
+   * <p>Example:
+   *
+   * <pre>{@code
+   * SqlPreparedStmtInfo stmtInfo = client.prepare("SELECT id, name FROM users WHERE id = ?").join();
+   * try {
+   *     client.execute(stmtInfo.getStatementId(), List.of(42)).join();
+   * } finally {
+   *     client.unprepare(stmtInfo.getStatementId()).join();
+   * }
+   * }</pre>
+   *
+   * @param statementText the SQL query string to prepare
+   * @return a {@link CompletableFuture} that completes with {@link PreparedStatementInfo}
+   *     containing the statement ID and metadata, or completes exceptionally if the SQL syntax is
+   *     invalid or execution fails
+   * @see #prepare(String, Options)
+   * @see #unprepare(Long)
+   */
+  default CompletableFuture<PreparedStatementInfo> prepare(String statementText) {
+    return prepare(statementText, DEFAULT_REQUEST_OPTIONS);
+  }
+
+  /**
+   * Prepares (compiles and caches) a SQL statement on the Tarantool server with custom request
+   * options.
+   *
+   * <p>Under the hood, this sends an {@link IProtoConstant#IPROTO_TYPE_PREPARE} request containing
+   * the {@link IProtoConstant#IPROTO_SQL_SQL_TEXT} key. The returned {@link PreparedStatementInfo}
+   * contains the generated {@code statementId} (valid within the current connection/session) along
+   * with result column and bind parameter metadata.
+   *
+   * <p>Example:
+   *
+   * <pre>{@code
+   * Options options = BaseOptions.builder()
+   *                              .withTimeout(5_000L)
+   *                              .build();
+   *
+   * SqlPreparedStmtInfo stmtInfo = client.prepare("SELECT id, name FROM users WHERE id = ?", options).get();
+   * try {
+   *     client.execute(stmtInfo.getStatementId(), List.of(42)).join();
+   * } finally {
+   *     client.unprepare(stmtInfo.getStatementId()).join();
+   * }
+   * }</pre>
+   *
+   * @param statementText the SQL query string to prepare
+   * @param options request execution options
+   * @return a {@link CompletableFuture} that completes with {@link PreparedStatementInfo}
+   *     containing the statement ID and metadata, or completes exceptionally if the SQL syntax is
+   *     invalid or execution fails
+   * @see #prepare(String)
+   * @see #unprepare(Long, Options)
+   */
+  CompletableFuture<PreparedStatementInfo> prepare(String statementText, Options options);
 }

@@ -41,6 +41,8 @@
   `eval(..., Options)` overloads are now deprecated in favor of `eval(..., EvalOptions)`.
 - Added support for unprepare packets in the `TarantoolBoxClient` client to deallocate prepared
   statements by statementId and clear them from the local cache.
+- Added support for prepare requests in the `TarantoolBoxClient` client to allocate prepared
+  statements.
 
 ### Bug fixes
 

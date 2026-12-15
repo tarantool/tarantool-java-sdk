@@ -15,6 +15,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
 import io.netty.util.Timer;
+import org.msgpack.core.MessagePackException;
 
 import io.tarantool.balancer.TarantoolBalancer;
 import io.tarantool.client.Options;
@@ -28,6 +29,8 @@ import io.tarantool.core.exceptions.ClientException;
 import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.mapping.sql.BasePreparedStatementInfo;
+import io.tarantool.mapping.sql.PreparedStatementInfo;
 import io.tarantool.pool.HeartbeatOpts;
 import io.tarantool.pool.InstanceConnectionGroup;
 import io.tarantool.pool.PoolEventListener;
@@ -203,5 +206,27 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
               return client.unprepare(statementId, requestOpts);
             })
         .thenAccept(_u -> {});
+  }
+
+  @Override
+  public CompletableFuture<PreparedStatementInfo> prepare(String statementText, Options options) {
+    return balancer
+        .getNext()
+        .thenCompose(
+            client -> {
+              final IProtoRequestOpts requestOpts =
+                  IProtoRequestOpts.empty()
+                      .withRequestTimeout(options.getTimeout())
+                      .withStreamId(options.getStreamId());
+              return client.prepare(statementText, requestOpts);
+            })
+        .thenApply(
+            response -> {
+              try {
+                return BasePreparedStatementInfo.of(response.getBody());
+              } catch (Exception e) {
+                throw new MessagePackException(e);
+              }
+            });
   }
 }
