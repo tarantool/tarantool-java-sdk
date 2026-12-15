@@ -2030,6 +2030,59 @@ public class IProtoClientTest extends BaseTest {
   }
 
   @Test
+  void testUnprepareWithWrongStatementId() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+
+    final CompletableFuture<IProtoResponse> unprepareResult = client.unprepare(10L);
+    CompletionException root = assertThrows(CompletionException.class, unprepareResult::join);
+    BoxError cause = assertInstanceOf(BoxError.class, root.getCause());
+    Assertions.assertEquals(IProtoConstant.IPROTO_ERR_WRONG_QUERY_ID, cause.errorCode());
+  }
+
+  @Test
+  void testUnprepareStatement() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+
+    IProtoResponse prepareResult = client.prepare("SELECT :val").join();
+    checkMessageHeader(prepareResult, IPROTO_OK, 4);
+
+    IntegerValue statementId = prepareResult.getBodyIntegerValue(IPROTO_STMT_ID);
+    IProtoResponse unprepare = client.unprepare(statementId.asLong()).join();
+    checkMessageHeader(unprepare, IPROTO_OK, 5);
+  }
+
+  @Test
+  void testExecuteWithUnpreparedStatement() throws Exception {
+    IProtoClient client = createClientAndConnect(address, true);
+    client.authorize(API_USER, CREDS.get(API_USER)).join();
+
+    IProtoResponse prepareResult = client.prepare("SELECT :val").join();
+    checkMessageHeader(prepareResult, IPROTO_OK, 4);
+
+    IntegerValue statementId = prepareResult.getBodyIntegerValue(IPROTO_STMT_ID);
+    Value namedParam =
+        ValueFactory.newMap(ValueFactory.newString(":val"), ValueFactory.newInteger(42));
+    IProtoResponse successExecute =
+        client
+            .execute(
+                statementId.asLong(), ValueFactory.newArray(namedParam), ValueFactory.emptyArray())
+            .join();
+    checkMessageHeader(successExecute, IPROTO_OK, 5);
+
+    IProtoResponse unprepare = client.unprepare(statementId.asLong()).join();
+    checkMessageHeader(unprepare, IPROTO_OK, 6);
+
+    CompletableFuture<IProtoResponse> executeWithErr =
+        client.execute(
+            statementId.asLong(), ValueFactory.newArray(namedParam), ValueFactory.emptyArray());
+    CompletionException root = assertThrows(CompletionException.class, executeWithErr::join);
+    BoxError cause = assertInstanceOf(BoxError.class, root.getCause());
+    Assertions.assertEquals(IProtoConstant.IPROTO_ERR_WRONG_QUERY_ID, cause.errorCode());
+  }
+
+  @Test
   public void testExecuteWithWrongSpaceName() throws Exception {
     IProtoClient client = createClientAndConnect(address, true);
     client.authorize(API_USER, CREDS.get(API_USER)).join();

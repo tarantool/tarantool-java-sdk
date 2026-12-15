@@ -70,6 +70,7 @@ import io.tarantool.core.protocol.requests.IProtoPrepare;
 import io.tarantool.core.protocol.requests.IProtoReplace;
 import io.tarantool.core.protocol.requests.IProtoRollback;
 import io.tarantool.core.protocol.requests.IProtoSelect;
+import io.tarantool.core.protocol.requests.IProtoUnprepare;
 import io.tarantool.core.protocol.requests.IProtoUnwatch;
 import io.tarantool.core.protocol.requests.IProtoUpdate;
 import io.tarantool.core.protocol.requests.IProtoUpsert;
@@ -670,6 +671,16 @@ public class IProtoClientImpl implements IProtoClient {
   @Override
   public CompletableFuture<IProtoResponse> prepare(String statementText, IProtoRequestOpts opts) {
     return runRequest(new IProtoPrepare(statementText, opts.getStreamId()), opts);
+  }
+
+  @Override
+  public CompletableFuture<IProtoResponse> unprepare(Long statementId) {
+    return unprepare(statementId, DEFAULT_REQUEST_OPTS);
+  }
+
+  @Override
+  public CompletableFuture<IProtoResponse> unprepare(Long statementId, IProtoRequestOpts opts) {
+    return runRequest(new IProtoUnprepare(statementId, opts.getStreamId()), opts);
   }
 
   @Override

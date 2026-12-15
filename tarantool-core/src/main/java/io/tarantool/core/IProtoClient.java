@@ -266,6 +266,10 @@ public interface IProtoClient {
 
   CompletableFuture<IProtoResponse> prepare(String statementText, IProtoRequestOpts opts);
 
+  CompletableFuture<IProtoResponse> unprepare(Long statementId);
+
+  CompletableFuture<IProtoResponse> unprepare(Long statementId, IProtoRequestOpts opts);
+
   void watch(String key, Consumer<IProtoResponse> callback);
 
   CompletableFuture<IProtoResponse> watchOnce(String key);
