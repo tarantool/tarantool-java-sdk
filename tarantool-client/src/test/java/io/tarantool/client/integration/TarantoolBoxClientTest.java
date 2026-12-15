@@ -105,6 +105,10 @@ import io.tarantool.mapping.SelectResponse;
 import io.tarantool.mapping.TarantoolResponse;
 import io.tarantool.mapping.Tuple;
 import io.tarantool.mapping.TupleMapper;
+import io.tarantool.mapping.sql.BaseBindParameterMetadata;
+import io.tarantool.mapping.sql.BaseFieldMetadata;
+import io.tarantool.mapping.sql.BasePreparedStatementInfo;
+import io.tarantool.mapping.sql.PreparedStatementInfo;
 import io.tarantool.schema.NoSchemaException;
 import io.tarantool.schema.Space;
 import io.tarantool.schema.TarantoolSchemaFetcher;
@@ -1916,6 +1920,126 @@ public class TarantoolBoxClientTest extends BaseTest {
       final CompletionException root = assertThrows(CompletionException.class, unprepare::join);
       final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
       Assertions.assertEquals(IProtoConstant.IPROTO_ERR_WRONG_QUERY_ID, boxError.errorCode());
+    }
+  }
+
+  @Test
+  void testUnprepareAfterPrepare() throws Exception {
+    try (TarantoolBoxClient client =
+        TarantoolFactory.box()
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .withUser("api_user")
+            .withPassword("secret")
+            .build()) {
+      final PreparedStatementInfo info = client.prepare("SELECT 1;").join();
+      final CompletableFuture<Void> result = client.unprepare(info.id());
+      Assertions.assertDoesNotThrow(result::join);
+    }
+  }
+
+  public static Stream<Arguments> dataForTestPrepare() {
+    return Stream.of(
+        Arguments.of(
+            "select of literal has no bind params and only a span-only field",
+            "SELECT 1;",
+            new BasePreparedStatementInfo(
+                0,
+                0,
+                Collections.emptyList(),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, "1")))),
+        Arguments.of(
+            "select of real columns covers every optional field combination",
+            "SELECT \"id\", \"name\", \"score\" FROM \"test_sql\";",
+            new BasePreparedStatementInfo(
+                0,
+                0,
+                Collections.emptyList(),
+                Arrays.asList(
+                    new BaseFieldMetadata("id", "integer", null, false, true, "\"id\""),
+                    new BaseFieldMetadata("name", "string", "unicode_ci", false, null, "\"name\""),
+                    new BaseFieldMetadata("score", "double", null, true, null, "\"score\"")))),
+        Arguments.of(
+            "select with alias has span different from the aliased name",
+            "SELECT \"id\" AS \"my_id\", \"name\" FROM \"test_sql\";",
+            new BasePreparedStatementInfo(
+                0,
+                0,
+                Collections.emptyList(),
+                Arrays.asList(
+                    new BaseFieldMetadata("my_id", "integer", null, false, true, "\"id\""),
+                    new BaseFieldMetadata(
+                        "name", "string", "unicode_ci", false, null, "\"name\"")))),
+        Arguments.of(
+            "select with anonymous and named bind parameters",
+            "SELECT \"id\" FROM \"test_sql\" WHERE \"id\" = ? AND \"name\" = :name;",
+            new BasePreparedStatementInfo(
+                0,
+                2,
+                Arrays.asList(
+                    new BaseBindParameterMetadata("?", "ANY"),
+                    new BaseBindParameterMetadata(":name", "ANY")),
+                Collections.singletonList(
+                    new BaseFieldMetadata("id", "integer", null, false, true, "\"id\"")))),
+        Arguments.of(
+            "insert has bind params but no result-set metadata",
+            "INSERT INTO \"test_sql\" (\"name\", \"score\") VALUES (?, ?);",
+            new BasePreparedStatementInfo(
+                0,
+                2,
+                Arrays.asList(
+                    new BaseBindParameterMetadata("?", "ANY"),
+                    new BaseBindParameterMetadata("?", "ANY")),
+                Collections.emptyList())),
+        Arguments.of(
+            "update without bind params and without result-set has both lists empty",
+            "UPDATE \"test_sql\" SET \"score\" = 1 WHERE \"id\" = 1;",
+            new BasePreparedStatementInfo(0, 0, Collections.emptyList(), Collections.emptyList())));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestPrepare")
+  void testPrepare(String label, String statement, PreparedStatementInfo expected)
+      throws Exception {
+    try (TarantoolBoxClient client =
+        TarantoolFactory.box()
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .withUser("api_user")
+            .withPassword("secret")
+            .build()) {
+      client
+          .call(
+              "box.execute", Collections.singletonList("SET SESSION \"sql_full_metadata\" = true"))
+          .join();
+      client
+          .call("box.execute", Collections.singletonList("SET SESSION \"sql_seq_scan\" = true"))
+          .join();
+      CompletableFuture<PreparedStatementInfo> prepare =
+          client.prepare(statement, BaseOptions.builder().build());
+      final PreparedStatementInfo preparedStatementInfo = assertDoesNotThrow((prepare::join));
+
+      Assertions.assertEquals(
+          expected.bindParameterCount(), preparedStatementInfo.bindParameterCount());
+      Assertions.assertEquals(expected.bindMetadata(), preparedStatementInfo.bindMetadata());
+      Assertions.assertEquals(expected.metadata(), preparedStatementInfo.metadata());
+    }
+  }
+
+  @Test
+  void testWrongStatement() throws Exception {
+    try (TarantoolBoxClient client =
+        TarantoolFactory.box()
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .withUser("api_user")
+            .withPassword("secret")
+            .build()) {
+      final CompletableFuture<PreparedStatementInfo> prepare = client.prepare("SELECT ; 1;");
+      final CompletionException root = assertThrows(CompletionException.class, prepare::join);
+      final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
+      assertEquals(IProtoConstant.IPROTO_ERR_SQL_SYNTAX_NEAR_TOKEN, boxError.errorCode());
     }
   }
 
