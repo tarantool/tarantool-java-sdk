@@ -68,6 +68,8 @@
   the target application thread to be selected via `IProtoEvalRequestOpts.withThreadId(Long)`. The
   `eval(..., IProtoRequestOpts)` overloads are now deprecated in favor of
   `eval(..., IProtoEvalRequestOpts)`.
+- Added support for unprepare packets in the low-level client to deallocate prepared statements by
+  statementId and clear them from the local cache.
 
 ### Testcontainers
 

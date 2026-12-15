@@ -27,6 +27,16 @@ public interface IProtoConstant {
   int IPROTO_ERR_TUPLE_FOUND = 0x03;
   int IPROTO_ERR_UNKNOWN = 0x00;
   int IPROTO_ERR_NO_SUCH_THREAD = 0x12b;
+
+  /**
+   * Tarantool error code {@code ER_WRONG_QUERY_ID}).
+   *
+   * <p>Returned when executing or deallocating ({@code unprepare}) a prepared SQL statement whose
+   * {@code IPROTO_STMT_ID} does not exist in the current session cache (e.g., it was never
+   * prepared, already unprepared, or belongs to a different connection).
+   */
+  int IPROTO_ERR_WRONG_QUERY_ID = 0xd3;
+
   int IPROTO_EVENT = 0x4c;
   int IPROTO_EVENT_DATA = 0x58;
   int IPROTO_EVENT_KEY = 0x57;
