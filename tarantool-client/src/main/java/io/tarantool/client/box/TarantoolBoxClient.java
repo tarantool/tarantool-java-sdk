@@ -8,8 +8,10 @@ package io.tarantool.client.box;
 import java.util.concurrent.CompletableFuture;
 
 import io.tarantool.client.ClientType;
+import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolClient;
 import io.tarantool.client.TarantoolVersion;
+import io.tarantool.core.protocol.requests.IProtoConstant;
 import io.tarantool.schema.TarantoolSchemaFetcher;
 
 /**
@@ -71,4 +73,37 @@ public interface TarantoolBoxClient extends TarantoolClient {
    *     TarantoolVersion structure, otherwise this future will be completed exceptionally.
    */
   CompletableFuture<TarantoolVersion> getServerVersion();
+
+  /**
+   * Deallocates a previously prepared SQL statement on the Tarantool server and removes it from the
+   * session cache using default request options.
+   *
+   * <p>Under the hood, this sends an {@link IProtoConstant#IPROTO_TYPE_PREPARE} request containing
+   * only the {@link IProtoConstant#IPROTO_STMT_ID} key.
+   *
+   * @param statementId the unique identifier of the prepared statement returned by {@code prepare}
+   * @return a {@link CompletableFuture} that completes normally when the statement is deallocated,
+   *     or completes exceptionally (e.g., with {@link IProtoConstant#IPROTO_ERR_WRONG_QUERY_ID} if
+   *     the statement ID does not exist in the current session)
+   * @see #unprepare(Long, Options)
+   */
+  default CompletableFuture<Void> unprepare(Long statementId) {
+    return unprepare(statementId, DEFAULT_REQUEST_OPTIONS);
+  }
+
+  /**
+   * Deallocates a previously prepared SQL statement on the Tarantool server and removes it from the
+   * session cache using default request options.
+   *
+   * <p>Under the hood, this sends an {@link IProtoConstant#IPROTO_TYPE_PREPARE} request containing
+   * only the {@link IProtoConstant#IPROTO_STMT_ID} key.
+   *
+   * @param statementId the unique identifier of the prepared statement returned by {@code prepare}
+   * @param options request execution options
+   * @return a {@link CompletableFuture} that completes normally when the statement is deallocated,
+   *     or completes exceptionally (e.g., with {@link IProtoConstant#IPROTO_ERR_WRONG_QUERY_ID} if
+   *     the statement ID does not exist in the current session)
+   * @see #unprepare(Long)
+   */
+  CompletableFuture<Void> unprepare(Long statementId, Options options);
 }

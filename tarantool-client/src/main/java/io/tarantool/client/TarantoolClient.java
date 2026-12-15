@@ -58,6 +58,9 @@ public interface TarantoolClient extends AutoCloseable {
   /** Default graceful shutdown value. */
   boolean DEFAULT_GRACEFUL_SHUTDOWN = true;
 
+  /** Default {@link Options} for requests. */
+  Options DEFAULT_REQUEST_OPTIONS = BaseOptions.builder().build();
+
   /**
    * Function returns {@link TarantoolSpace space} with the name specified as the input argument.
    *

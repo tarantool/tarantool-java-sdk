@@ -39,6 +39,8 @@
 - Added `EvalOptions`/`BaseEvalOptions` for `TarantoolClient.eval(...)` (Tarantool 3.8.0+),
   exposing the target application thread via `BaseEvalOptions.builder().withThreadId(Long)`. The
   `eval(..., Options)` overloads are now deprecated in favor of `eval(..., EvalOptions)`.
+- Added support for unprepare packets in the `TarantoolBoxClient` client to deallocate prepared
+  statements by statementId and clear them from the local cache.
 
 ### Bug fixes
 
