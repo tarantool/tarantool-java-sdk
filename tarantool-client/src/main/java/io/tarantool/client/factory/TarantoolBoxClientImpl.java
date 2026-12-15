@@ -8,6 +8,7 @@ package io.tarantool.client.factory;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -16,6 +17,7 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.util.Timer;
 
 import io.tarantool.balancer.TarantoolBalancer;
+import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolVersion;
 import io.tarantool.client.box.TarantoolBoxClient;
 import io.tarantool.client.box.TarantoolBoxSpace;
@@ -24,6 +26,7 @@ import io.tarantool.core.ManagedResource;
 import io.tarantool.core.WatcherOptions;
 import io.tarantool.core.exceptions.ClientException;
 import io.tarantool.core.protocol.Handlers;
+import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
 import io.tarantool.pool.HeartbeatOpts;
 import io.tarantool.pool.InstanceConnectionGroup;
@@ -183,5 +186,22 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
                 throw new ClientException("Error parsing server version", e);
               }
             });
+  }
+
+  @Override
+  public CompletableFuture<Void> unprepare(Long statementId, Options options) {
+    Objects.requireNonNull(options, "options must not be null!");
+
+    return balancer
+        .getNext()
+        .thenCompose(
+            client -> {
+              final IProtoRequestOpts requestOpts =
+                  IProtoRequestOpts.empty()
+                      .withRequestTimeout(options.getTimeout())
+                      .withStreamId(options.getStreamId());
+              return client.unprepare(statementId, requestOpts);
+            })
+        .thenAccept(_u -> {});
   }
 }

@@ -15,7 +15,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -90,11 +92,13 @@ import io.tarantool.client.box.options.UpdateOptions;
 import io.tarantool.client.factory.TarantoolFactory;
 import io.tarantool.client.operation.Operations;
 import io.tarantool.core.IProtoClient;
+import io.tarantool.core.exceptions.BoxError;
 import io.tarantool.core.protocol.BoxIterator;
 import io.tarantool.core.protocol.ByteBodyValueWrapper;
 import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoRequest;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.core.protocol.requests.IProtoConstant;
 import io.tarantool.mapping.BaseTarantoolJacksonMapping;
 import io.tarantool.mapping.NilErrorResponse;
 import io.tarantool.mapping.SelectResponse;
@@ -1895,6 +1899,24 @@ public class TarantoolBoxClientTest extends BaseTest {
     jaeger.stop();
     openTelemetry.close();
     testClient.close();
+  }
+
+  @Test
+  void testUnprepareWithUnknownStmtIdShouldThrow() throws Exception {
+    try (TarantoolBoxClient client =
+        TarantoolFactory.box()
+            .withHost(tt.getHost())
+            .withPort(tt.getFirstMappedPort())
+            .withUser("api_user")
+            .withPassword("secret")
+            .build()) {
+
+      final long id = ThreadLocalRandom.current().nextLong(0, Long.MAX_VALUE);
+      final CompletableFuture<Void> unprepare = client.unprepare(id);
+      final CompletionException root = assertThrows(CompletionException.class, unprepare::join);
+      final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
+      Assertions.assertEquals(IProtoConstant.IPROTO_ERR_WRONG_QUERY_ID, boxError.errorCode());
+    }
   }
 
   /** Helper method to get human-readable request type name. */
