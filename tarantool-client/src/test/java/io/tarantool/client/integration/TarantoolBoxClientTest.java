@@ -114,8 +114,10 @@ import io.tarantool.mapping.sql.BaseBindParameterMetadata;
 import io.tarantool.mapping.sql.BaseExecuteResult;
 import io.tarantool.mapping.sql.BaseFieldMetadata;
 import io.tarantool.mapping.sql.BasePreparedStatementInfo;
+import io.tarantool.mapping.sql.BaseSqlInfo;
 import io.tarantool.mapping.sql.ExecuteResult;
 import io.tarantool.mapping.sql.PreparedStatementInfo;
+import io.tarantool.mapping.sql.SqlInfo;
 import io.tarantool.schema.NoSchemaException;
 import io.tarantool.schema.Space;
 import io.tarantool.schema.TarantoolSchemaFetcher;
@@ -2075,8 +2077,8 @@ public class TarantoolBoxClientTest extends BaseTest {
                     new BaseFieldMetadata("COLUMN_3", "scalar", null, null, null, null)),
                 null)),
         Arguments.of(
-            "Check mixed 'SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2' (1)",
-            "SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2",
+            "Check mixed 'SELECT ? AS P1, :named AS N1, ? AS P2, :named AS N2' (1)",
+            "SELECT ? AS P1, :named AS N1, ? AS P2, :named AS N2",
             BaseBindParameters.builder()
                 .bindPositional("first")
                 .bindNamed(":named", "middle")
@@ -2091,8 +2093,8 @@ public class TarantoolBoxClientTest extends BaseTest {
                     new BaseFieldMetadata("N2", "boolean", null, null, null, null)),
                 null)),
         Arguments.of(
-            "Check mixed 'SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2' (2)",
-            "SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2",
+            "Check mixed 'SELECT ? AS P1, :named AS N1, ? AS P2, :named AS N2' (2)",
+            "SELECT ? AS P1, :named AS N1, ? AS P2, :named AS N2",
             BaseBindParameters.builder()
                 .bindPositional("first")
                 .bindNamed(":named", "middle")
@@ -2308,6 +2310,456 @@ public class TarantoolBoxClientTest extends BaseTest {
     final CompletionException root = assertThrows(CompletionException.class, execute::join);
     final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
     Assertions.assertEquals(expectedErrCode, boxError.errorCode());
+  }
+
+  @Test
+  void testExecuteFieldMetadata() {
+    String sql =
+        "SELECT \n"
+            + "    CAST(1 AS INTEGER) AS COL_INT,\n"
+            + "    CAST(1 AS UNSIGNED) AS COL_UINT,\n"
+            + "    CAST(1.5 AS DOUBLE) AS COL_DOUBLE,\n"
+            + "    CAST(1.5 AS NUMBER) AS COL_NUMBER,\n"
+            + "    CAST('abc' AS STRING) AS COL_STR,\n"
+            + "    CAST(TRUE AS BOOLEAN) AS COL_BOOL,\n"
+            + "    CAST(12.34 AS DECIMAL) AS COL_DEC,\n"
+            + "    CAST('11111111-1111-1111-1111-111111111111' AS UUID) AS COL_UUID,\n"
+            + "    CAST('2026-12-17T12:23:27.048789759+03:00' AS DATETIME) AS COL_DT,\n"
+            + "    CAST(1 AS SCALAR) AS COL_SCALAR,\n"
+            + "    CAST(1 AS ANY) AS COL_ANY,\n"
+            + "    [1, 2] AS COL_ARRAY,\n"
+            + "    {'a': 1} AS COL_MAP;";
+
+    final BindParameters params = BaseBindParameters.builder().build();
+
+    final CompletableFuture<ExecuteResult<List<List<?>>>> execute =
+        client.execute(sql, params, BaseOptions.builder().build());
+    final ExecuteResult<List<List<?>>> result = assertDoesNotThrow(execute::join);
+
+    final ExecuteResult<List<List<?>>> expected =
+        new BaseExecuteResult<>(
+            Collections.singletonList(
+                Arrays.asList(
+                    1,
+                    1,
+                    1.5,
+                    BigDecimal.valueOf(15, 1),
+                    "abc",
+                    true,
+                    BigDecimal.valueOf(1234, 2),
+                    UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                    ZonedDateTime.parse("2026-12-17T12:23:27.048789759+03:00"),
+                    1,
+                    1,
+                    Arrays.asList(1, 2),
+                    Collections.singletonMap("a", 1))),
+            Arrays.asList(
+                new BaseFieldMetadata("COL_INT", "integer", null, null, null, null),
+                new BaseFieldMetadata("COL_UINT", "unsigned", null, null, null, null),
+                new BaseFieldMetadata("COL_DOUBLE", "double", null, null, null, null),
+                new BaseFieldMetadata("COL_NUMBER", "number", null, null, null, null),
+                new BaseFieldMetadata("COL_STR", "string", null, null, null, null),
+                new BaseFieldMetadata("COL_BOOL", "boolean", null, null, null, null),
+                new BaseFieldMetadata("COL_DEC", "decimal", null, null, null, null),
+                new BaseFieldMetadata("COL_UUID", "uuid", null, null, null, null),
+                new BaseFieldMetadata("COL_DT", "datetime", null, null, null, null),
+                new BaseFieldMetadata("COL_SCALAR", "scalar", null, null, null, null),
+                new BaseFieldMetadata("COL_ANY", "any", null, null, null, null),
+                new BaseFieldMetadata("COL_ARRAY", "array", null, null, null, null),
+                new BaseFieldMetadata("COL_MAP", "map", null, null, null, null)),
+            null);
+    Assertions.assertEquals(expected, result);
+  }
+
+  public static Stream<Arguments> dataForTestSqlInfoOnly() {
+    return Stream.of(
+        Arguments.of(
+            "check insert for one",
+            Collections.singletonList("DELETE FROM \"test_sql\" WHERE \"id\" IN (900001);"),
+            "INSERT INTO \"test_sql\" (\"id\", \"name\", \"score\") VALUES (900001, 'si_1', 1.5);",
+            Collections.singletonList("DELETE FROM \"test_sql\" WHERE \"id\" IN (900001);"),
+            1L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check insert",
+            Collections.singletonList(
+                "DELETE FROM \"test_sql\" WHERE \"id\" IN (900011, 900012, 900013);"),
+            "INSERT INTO \"test_sql\" (\"id\", \"name\") VALUES (900011, 'si_2'), (900012, 'si_3'),"
+                + " (900013, 'si_4');",
+            Collections.singletonList(
+                "DELETE FROM \"test_sql\" WHERE \"id\" IN (900011, 900012, 900013);"),
+            3L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check replace into",
+            Collections.singletonList("DELETE FROM \"test_sql\" WHERE \"id\" IN (900021);"),
+            "REPLACE INTO \"test_sql\" (\"id\", \"name\", \"score\") VALUES (900021, 'si_5', 2.5);",
+            Collections.singletonList("DELETE FROM \"test_sql\" WHERE \"id\" IN (900021);"),
+            1L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check update for one",
+            Collections.singletonList(
+                "INSERT INTO \"test_sql\" (\"id\", \"name\", \"score\") VALUES (900031, 'si_6',"
+                    + " 1.0);"),
+            "UPDATE \"test_sql\" SET \"score\" = 2.0 WHERE \"id\" = 900031;",
+            Collections.singletonList("DELETE FROM \"test_sql\" WHERE \"id\" IN (900031);"),
+            1L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check update for many",
+            Collections.singletonList(
+                "INSERT INTO \"test_sql\" (\"id\", \"name\") VALUES (900041, 'si_7'), (900042,"
+                    + " 'si_8'), (900043, 'si_9');"),
+            "UPDATE \"test_sql\" SET \"score\" = 3.0 WHERE \"id\" IN (900041, 900042, 900043);",
+            Collections.singletonList(
+                "DELETE FROM \"test_sql\" WHERE \"id\" IN (900041, 900042, 900043);"),
+            3L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check delete(1)",
+            Collections.singletonList(
+                "INSERT INTO \"test_sql\" (\"id\", \"name\") VALUES (900051, 'si_10');"),
+            "DELETE FROM \"test_sql\" WHERE \"id\" = 900051;",
+            Collections.singletonList("DELETE FROM \"test_sql\" WHERE \"id\" IN (900051);"),
+            1L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check delete(2)",
+            Collections.emptyList(),
+            "DELETE FROM \"test_sql\" WHERE \"id\" = -900061;",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check truncate table",
+            Collections.emptyList(),
+            "TRUNCATE TABLE \"test_sql\";",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check create table if not exists for not exists",
+            Collections.emptyList(),
+            "CREATE TABLE IF NOT EXISTS \"test_sql\" (\"id\" INTEGER PRIMARY KEY, \"name\" STRING"
+                + " NOT NULL, \"score\" DOUBLE);",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check drop table if exists for not exists",
+            Collections.emptyList(),
+            "DROP TABLE IF EXISTS \"sql_info_no_such_table\";",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check create index if not exists for not exists",
+            Collections.emptyList(),
+            "CREATE INDEX IF NOT EXISTS \"primary\" ON \"test_sql\" (\"id\");",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check DROP index if exists for not exists",
+            Collections.emptyList(),
+            "DROP INDEX IF EXISTS \"sql_info_no_such_index\" ON \"test_sql\";",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check drop view if exists for not exists",
+            Collections.emptyList(),
+            "DROP VIEW IF EXISTS \"sql_info_no_such_view\";",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            null),
+        Arguments.of(
+            "check start transaction",
+            Collections.emptyList(),
+            "START TRANSACTION;",
+            Collections.singletonList("ROLLBACK;"),
+            0L,
+            Collections.emptyList(),
+            101L),
+        Arguments.of(
+            "check commit",
+            Collections.singletonList("START TRANSACTION;"),
+            "COMMIT;",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            102L),
+        Arguments.of(
+            "check rollback",
+            Arrays.asList(
+                "START TRANSACTION;",
+                "INSERT INTO \"test_sql\" (\"id\", \"name\") VALUES (900102, 'si_rollback');"),
+            "ROLLBACK;",
+            Collections.emptyList(),
+            0L,
+            Collections.emptyList(),
+            103L),
+        Arguments.of(
+            "check savepoint",
+            Collections.singletonList("START TRANSACTION;"),
+            "SAVEPOINT sp1;",
+            Collections.singletonList("ROLLBACK;"),
+            0L,
+            Collections.emptyList(),
+            104L),
+        Arguments.of(
+            "check release savepoint",
+            Arrays.asList("START TRANSACTION;", "SAVEPOINT sp1;"),
+            "RELEASE SAVEPOINT sp1;",
+            Collections.singletonList("ROLLBACK;"),
+            0L,
+            Collections.emptyList(),
+            105L),
+        Arguments.of(
+            "check rollback to savepoint",
+            Arrays.asList(
+                "START TRANSACTION;",
+                "SAVEPOINT sp1;",
+                "INSERT INTO \"test_sql\" (\"id\", \"name\") VALUES (900103, 'si_savepoint');"),
+            "ROLLBACK TO SAVEPOINT sp1;",
+            Collections.singletonList("ROLLBACK;"),
+            0L,
+            Collections.emptyList(),
+            106L));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestSqlInfoOnly")
+  void testSqlInfoOnly(
+      String label,
+      List<String> setup,
+      String statement,
+      List<String> cleanup,
+      long expectedRowCount,
+      List<Long> expectedAutoIncrementIds,
+      Long streamId) {
+    final BaseOptions opts =
+        streamId == null
+            ? BaseOptions.builder().build()
+            : BaseOptions.builder().withStreamId(streamId).build();
+
+    for (String sql : setup) {
+      Assertions.assertDoesNotThrow(
+          () -> client.execute(sql, BaseBindParameters.EMPTY, opts).join(),
+          "setup must be successful: " + sql);
+    }
+
+    try {
+      final ExecuteResult<List<List<?>>> result =
+          Assertions.assertDoesNotThrow(
+              () -> client.execute(statement, BaseBindParameters.EMPTY, opts).join(),
+              "execute must be successful!");
+
+      Assertions.assertFalse(result.data().isPresent(), "data must be absent");
+      Assertions.assertTrue(result.metadata().isEmpty(), "metadata must be empty");
+
+      final SqlInfo sqlInfo =
+          Assertions.assertInstanceOf(
+              SqlInfo.class, result.sqlInfo().orElse(null), "sqlInfo must be present");
+      Assertions.assertEquals(expectedRowCount, sqlInfo.rowCount(), "rowCount");
+      Assertions.assertEquals(
+          expectedAutoIncrementIds, sqlInfo.autoIncrementIds(), "autoIncrementIds");
+
+      Assertions.assertEquals(
+          new BaseExecuteResult<>(
+              null,
+              Collections.emptyList(),
+              new BaseSqlInfo(expectedRowCount, expectedAutoIncrementIds)),
+          result);
+    } finally {
+      for (String sql : cleanup) {
+        Assertions.assertDoesNotThrow(
+            () -> client.execute(sql, BaseBindParameters.EMPTY, opts).join(),
+            "cleanup must be successful: " + sql);
+      }
+    }
+  }
+
+  public static Stream<Arguments> dataForTestAutoIncrementIds() {
+    return Stream.of(
+        Arguments.of(
+            "INSERT without id",
+            "INSERT INTO \"test_sql\" (\"name\", \"score\") VALUES ('si_seq_1', 1.5);",
+            1L,
+            1),
+        Arguments.of(
+            "multirow INSERT without id",
+            "INSERT INTO \"test_sql\" (\"name\") VALUES ('si_seq_2'), ('si_seq_3'), ('si_seq_4');",
+            3L,
+            3));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestAutoIncrementIds")
+  void testAutoIncrementIds(
+      String label, String statement, long expectedRowCount, int expectedIds) {
+    final BaseOptions opts = BaseOptions.builder().build();
+
+    final ExecuteResult<List<List<?>>> result =
+        assertDoesNotThrow(
+            () -> client.execute(statement, BaseBindParameters.EMPTY, opts).join(),
+            "execute must be successful!");
+
+    assertFalse(result.data().isPresent(), "data must be absent");
+    assertTrue(result.metadata().isEmpty(), "metadata must be empty");
+
+    final SqlInfo sqlInfo =
+        assertInstanceOf(SqlInfo.class, result.sqlInfo().orElse(null), "sqlInfo must be present");
+    assertEquals(expectedRowCount, sqlInfo.rowCount(), "rowCount");
+
+    final List<Long> ids = sqlInfo.autoIncrementIds();
+    assertEquals(expectedIds, ids.size(), "autoIncrementIds size");
+    for (int i = 1; i < ids.size(); i++) {
+      assertEquals(ids.get(i - 1) + 1, ids.get(i).longValue(), "ids must be consecutive");
+    }
+
+    try {
+      for (Long id : ids) {
+        final ExecuteResult<List<List<?>>> select =
+            assertDoesNotThrow(
+                () ->
+                    client
+                        .execute(
+                            "SELECT \"id\" FROM \"test_sql\" WHERE \"id\" = " + id + ";",
+                            BaseBindParameters.EMPTY,
+                            opts)
+                        .join(),
+                "select by generated id must be successful!");
+        final List<List<?>> rows = select.data().orElseThrow(() -> new AssertionError("no data"));
+        assertEquals(1, rows.size(), "generated id must exist in the table");
+        // Jackson отдаёт малые целые как Integer, поэтому сравниваем через longValue()
+        assertEquals(id.longValue(), ((Number) rows.get(0).get(0)).longValue());
+      }
+    } finally {
+      final String in = ids.stream().map(String::valueOf).collect(Collectors.joining(", "));
+      assertDoesNotThrow(
+          () ->
+              client
+                  .execute(
+                      "DELETE FROM \"test_sql\" WHERE \"id\" IN (" + in + ");",
+                      BaseBindParameters.EMPTY,
+                      opts)
+                  .join(),
+          "cleanup must be successful!");
+    }
+  }
+
+  @Test
+  void testExecuteCollation() {
+    final BindParameters params = BaseBindParameters.builder().build();
+    final String sql =
+        "SELECT \n"
+            + "    'text' COLLATE \"unicode_ci\" AS CI_TEXT,\n"
+            + "    10 + 20 AS CALCULATED_SPAN;";
+
+    final CompletableFuture<ExecuteResult<List<List<?>>>> execute =
+        client.execute(sql, params, BaseOptions.builder().build());
+
+    final ExecuteResult<List<List<?>>> listExecuteResult = assertDoesNotThrow(execute::join);
+
+    final ExecuteResult<List<List<?>>> expected =
+        new BaseExecuteResult<>(
+            Collections.singletonList(Arrays.asList("text", 30)),
+            Arrays.asList(
+                new BaseFieldMetadata("CI_TEXT", "string", null, null, null, null),
+                new BaseFieldMetadata("CALCULATED_SPAN", "integer", null, null, null, null)),
+            null);
+    Assertions.assertEquals(expected, listExecuteResult);
+  }
+
+  @Test
+  void testExecuteWithoutRows() {
+    final String sql = "SELECT \"id\" FROM \"test_sql\" WHERE \"id\" = -1;";
+    final CompletableFuture<ExecuteResult<List<List<?>>>> execute =
+        client.execute(sql, BaseBindParameters.EMPTY, BaseOptions.builder().build());
+
+    final ExecuteResult<List<List<?>>> result = assertDoesNotThrow(execute::join);
+
+    Assertions.assertTrue(result.data().isPresent(), "data must be present even without rows");
+    Assertions.assertTrue(result.data().get().isEmpty(), "data must be empty");
+    Assertions.assertEquals(
+        Collections.singletonList(new BaseFieldMetadata("id", "integer", null, null, null, null)),
+        result.metadata());
+    Assertions.assertFalse(result.sqlInfo().isPresent(), "sqlInfo must be absent");
+  }
+
+  public static Stream<Arguments> dataForTestExecuteTyped() {
+    return Stream.of(
+        Arguments.of("Class, statement text", false, false),
+        Arguments.of("TypeReference, statement text", false, true),
+        Arguments.of("Class, statement id", true, false),
+        Arguments.of("TypeReference, statement id", true, true));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestExecuteTyped")
+  void testExecuteTyped(String label, boolean byStatementId, boolean byTypeReference) {
+    final BaseOptions opts = BaseOptions.builder().build();
+    final String insert =
+        "INSERT INTO \"person\" (\"id\", \"is_married\", \"name\") VALUES (1, true, 'typed');";
+    final String select = "SELECT * FROM \"person\" WHERE \"id\" = 1;";
+
+    Assertions.assertDoesNotThrow(
+        () -> client.execute(insert, BaseBindParameters.EMPTY, opts).join(),
+        "setup must be successful!");
+
+    final PreparedStatementInfo prepared =
+        byStatementId ? assertDoesNotThrow(() -> client.prepare(select).join()) : null;
+
+    try {
+      final ExecuteResult<List<Person>> result;
+      if (byTypeReference) {
+        final TypeReference<List<Person>> type = new TypeReference<List<Person>>() {};
+        result =
+            Assertions.assertDoesNotThrow(
+                () ->
+                    (byStatementId
+                            ? client.execute(prepared.id(), BaseBindParameters.EMPTY, opts, type)
+                            : client.execute(select, BaseBindParameters.EMPTY, opts, type))
+                        .join(),
+                "execute must be successful!");
+      } else {
+        result =
+            Assertions.assertDoesNotThrow(
+                () ->
+                    (byStatementId
+                            ? client.execute(
+                                prepared.id(), BaseBindParameters.EMPTY, opts, Person.class)
+                            : client.execute(select, BaseBindParameters.EMPTY, opts, Person.class))
+                        .join(),
+                "execute must be successful!");
+      }
+
+      Assertions.assertEquals(
+          Collections.singletonList(new Person(1, true, "typed")),
+          result.data().orElseThrow(() -> new AssertionError("data must be present")));
+      Assertions.assertEquals(3, result.metadata().size());
+      Assertions.assertFalse(result.sqlInfo().isPresent(), "sqlInfo must be absent");
+    } finally {
+      if (prepared != null) {
+        assertDoesNotThrow(
+            () -> client.unprepare(prepared.id()).join(), "unprepare must be successful!");
+      }
+    }
   }
 
   /** Helper method to get human-readable request type name. */
