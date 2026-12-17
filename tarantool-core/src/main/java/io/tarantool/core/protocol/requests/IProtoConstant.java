@@ -37,6 +37,12 @@ public interface IProtoConstant {
    */
   int IPROTO_ERR_WRONG_QUERY_ID = 0xd3;
 
+  /** Returned when some parameter was not found in the SQL statement */
+  int IPROTO_ERR_SQL_BIND_NOT_FOUND = 0xa1;
+
+  /** Returned when SQL execution is failed. */
+  int IPROTO_ERR_SQL_EXECUTE = 0x9f;
+
   /**
    * Tarantool error code {@code ER_SQL_SYNTAX_NEAR_TOKEN}.
    *

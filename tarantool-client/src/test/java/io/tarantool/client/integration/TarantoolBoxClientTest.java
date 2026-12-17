@@ -7,6 +7,8 @@ package io.tarantool.client.integration;
 
 import java.io.Serializable;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -15,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ThreadLocalRandom;
@@ -86,6 +89,8 @@ import io.tarantool.client.TarantoolSpace;
 import io.tarantool.client.TarantoolVersion;
 import io.tarantool.client.box.TarantoolBoxClient;
 import io.tarantool.client.box.TarantoolBoxSpace;
+import io.tarantool.client.box.bind.BaseBindParameters;
+import io.tarantool.client.box.bind.BindParameters;
 import io.tarantool.client.box.options.DeleteOptions;
 import io.tarantool.client.box.options.SelectOptions;
 import io.tarantool.client.box.options.UpdateOptions;
@@ -106,8 +111,10 @@ import io.tarantool.mapping.TarantoolResponse;
 import io.tarantool.mapping.Tuple;
 import io.tarantool.mapping.TupleMapper;
 import io.tarantool.mapping.sql.BaseBindParameterMetadata;
+import io.tarantool.mapping.sql.BaseExecuteResult;
 import io.tarantool.mapping.sql.BaseFieldMetadata;
 import io.tarantool.mapping.sql.BasePreparedStatementInfo;
+import io.tarantool.mapping.sql.ExecuteResult;
 import io.tarantool.mapping.sql.PreparedStatementInfo;
 import io.tarantool.schema.NoSchemaException;
 import io.tarantool.schema.Space;
@@ -2041,6 +2048,266 @@ public class TarantoolBoxClientTest extends BaseTest {
       final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
       assertEquals(IProtoConstant.IPROTO_ERR_SQL_SYNTAX_NEAR_TOKEN, boxError.errorCode());
     }
+  }
+
+  public static Stream<Arguments> dataForTestBindParameters() {
+    return Stream.of(
+        Arguments.of(
+            "Check 'SELECT ?, ?, ?'",
+            "SELECT ?, ?, ?",
+            BaseBindParameters.builder().bindPositionalValues(1, "two", true).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Arrays.asList(1, "two", true)),
+                Arrays.asList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_2", "text", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_3", "boolean", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check named 'SELECT :a, :b, :a + :b'",
+            "SELECT :a, :b, :a + :b",
+            BaseBindParameters.builder().bindNamed(":a", 1).bindNamed(":b", 1).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Arrays.asList(1, 1, 2)),
+                Arrays.asList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_2", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_3", "scalar", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check mixed 'SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2' (1)",
+            "SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2",
+            BaseBindParameters.builder()
+                .bindPositional("first")
+                .bindNamed(":named", "middle")
+                .bindPositional("second")
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Arrays.asList("first", "middle", "second", "middle")),
+                Arrays.asList(
+                    new BaseFieldMetadata("P1", "text", null, null, null, null),
+                    new BaseFieldMetadata("N1", "text", null, null, null, null),
+                    new BaseFieldMetadata("P2", "text", null, null, null, null),
+                    new BaseFieldMetadata("N2", "boolean", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check mixed 'SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2' (2)",
+            "SELECT ? AS p1, :named AS n1, ? AS p2, :named AS n2",
+            BaseBindParameters.builder()
+                .bindPositional("first")
+                .bindNamed(":named", "middle")
+                .bindPositional("second")
+                .bindNamed(":named", "middle")
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Arrays.asList("first", "middle", "second", "middle")),
+                Arrays.asList(
+                    new BaseFieldMetadata("P1", "text", null, null, null, null),
+                    new BaseFieldMetadata("N1", "text", null, null, null, null),
+                    new BaseFieldMetadata("P2", "text", null, null, null, null),
+                    new BaseFieldMetadata("N2", "boolean", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check ''SELECT :val, :VAL, :Val''",
+            "SELECT :val, :VAL, :Val",
+            BaseBindParameters.builder()
+                .bindNamed(":VAL", 2)
+                .bindNamed(":val", 1)
+                .bindNamed(":Val", 3)
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Arrays.asList(1, 2, 3)),
+                Arrays.asList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_2", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_3", "integer", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'SELECT :_p1, :param_2, :параметр'",
+            "SELECT :_p1, :param_2, :параметр",
+            BaseBindParameters.builder()
+                .bindNamed(":_p1", 1)
+                .bindNamed(":param_2", 2)
+                .bindNamed(":параметр", 3)
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Arrays.asList(1, 2, 3)),
+                Arrays.asList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_2", "integer", null, null, null, null),
+                    new BaseFieldMetadata("COLUMN_3", "integer", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'int' value",
+            "SELECT :int_val;",
+            BaseBindParameters.builder().bindNamed(":int_val", -1).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList(-1)),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'uint' value",
+            "SELECT :uint_val;",
+            BaseBindParameters.builder().bindNamed(":uint_val", 1).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList(1)),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "integer", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'double' value",
+            "SELECT :double_val;",
+            BaseBindParameters.builder().bindNamed(":double_val", 1.111).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList(1.111)),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "numeric", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'string' value",
+            "SELECT :string_val;",
+            BaseBindParameters.builder()
+                .bindNamed(":string_val", "test string\\0with\\nnulls")
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList("test string\\0with\\nnulls")),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "text", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'boolean' value",
+            "SELECT :boolean_val;",
+            BaseBindParameters.builder().bindNamed(":boolean_val", true).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList(true)),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "boolean", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'null' value",
+            "SELECT :null_val;",
+            BaseBindParameters.builder().bindNamed(":null_val", null).build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList(null)),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "boolean", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'uuid' value",
+            "SELECT :uuid_val;",
+            BaseBindParameters.builder()
+                .bindNamed(":uuid_val", UUID.fromString("51a5c516-71db-4f5b-912f-f8b2c329dfe9"))
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(
+                    Collections.singletonList(
+                        UUID.fromString("51a5c516-71db-4f5b-912f-f8b2c329dfe9"))),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "uuid", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'decimal' value",
+            "SELECT :decimal_val;",
+            BaseBindParameters.builder()
+                .bindNamed(":decimal_val", BigDecimal.valueOf(50, -10))
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(Collections.singletonList(BigDecimal.valueOf(50, -10))),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "decimal", null, null, null, null)),
+                null)),
+        Arguments.of(
+            "Check 'datetime' value",
+            "SELECT :datetime_val;",
+            BaseBindParameters.builder()
+                .bindNamed(
+                    ":datetime_val", ZonedDateTime.parse("2026-12-17T12:23:27.048789759+03:00"))
+                .build(),
+            new BaseExecuteResult<>(
+                Collections.singletonList(
+                    Collections.singletonList(
+                        ZonedDateTime.parse("2026-12-17T12:23:27.048789759+03:00"))),
+                Collections.singletonList(
+                    new BaseFieldMetadata("COLUMN_1", "datetime", null, null, null, null)),
+                null)));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestBindParameters")
+  void testBindParametersWithExecute(
+      String label,
+      String statement,
+      BindParameters params,
+      ExecuteResult<List<List<Object>>> expected) {
+
+    final BaseOptions opts = BaseOptions.builder().build();
+    final CompletableFuture<ExecuteResult<List<List<?>>>> execute =
+        client.execute(statement, params, opts);
+    final ExecuteResult<List<List<?>>> result =
+        Assertions.assertDoesNotThrow(execute::join, "execute must be successful!");
+    Assertions.assertEquals(expected, result);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestBindParameters")
+  void testBindParametersWithExecuteAfterPrepare(
+      String label,
+      String statement,
+      BindParameters params,
+      ExecuteResult<List<List<Object>>> expected) {
+
+    final BaseOptions opts = BaseOptions.builder().build();
+    final CompletableFuture<PreparedStatementInfo> prepare = client.prepare(statement);
+    final PreparedStatementInfo preparedStatementInfo =
+        assertDoesNotThrow(prepare::join, "prepare must be successful!");
+
+    final CompletableFuture<ExecuteResult<List<List<?>>>> execute =
+        client.execute(preparedStatementInfo.id(), params, opts);
+    try {
+      final ExecuteResult<List<List<?>>> result =
+          Assertions.assertDoesNotThrow(execute::join, "execute must be successful!");
+      Assertions.assertEquals(expected, result);
+    } finally {
+      final CompletableFuture<Void> unprepare = client.unprepare(preparedStatementInfo.id());
+      Assertions.assertDoesNotThrow(unprepare::join, "unprepare must be successful!");
+    }
+  }
+
+  public static Stream<Arguments> dataForTestWrongBindParameters() {
+    return Stream.of(
+        Arguments.of(
+            "Check unknown param",
+            "SELECT :value",
+            BaseBindParameters.builder().bindNamed(":named", 1).build(),
+            IProtoConstant.IPROTO_ERR_SQL_BIND_NOT_FOUND),
+        Arguments.of(
+            "Check too many params",
+            "SELECT ?",
+            BaseBindParameters.builder().bindPositionalValues(1, 2, 3).build(),
+            IProtoConstant.IPROTO_ERR_SQL_EXECUTE),
+        Arguments.of(
+            "Check wrong sql",
+            "SELECT ;1;",
+            BaseBindParameters.builder().build(),
+            IProtoConstant.IPROTO_ERR_SQL_SYNTAX_NEAR_TOKEN),
+        Arguments.of(
+            "Check map as parameter",
+            "SELECT ?;",
+            BaseBindParameters.builder().bindPositional(Collections.emptyMap()).build(),
+            IProtoConstant.IPROTO_ERR_INVALID_MSGPACK));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("dataForTestWrongBindParameters")
+  void testWrongBindParametersWithExecute(
+      String label, String statement, BindParameters params, int expectedErrCode) {
+    final BaseOptions opts = BaseOptions.builder().build();
+    final CompletableFuture<ExecuteResult<List<List<?>>>> execute =
+        client.execute(statement, params, opts);
+    final CompletionException root = assertThrows(CompletionException.class, execute::join);
+    final BoxError boxError = assertInstanceOf(BoxError.class, root.getCause());
+    Assertions.assertEquals(expectedErrCode, boxError.errorCode());
   }
 
   /** Helper method to get human-readable request type name. */
