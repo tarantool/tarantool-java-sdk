@@ -57,7 +57,6 @@ import static io.tarantool.core.IProtoFeature.STREAMS;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_DATA;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_ACCESS_DENIED;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_CREDS_MISMATCH;
-import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_INVALID_MSGPACK;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_NO_SUCH_PROC;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_PROC_LUA;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_ERR_SPACE_DOES_NOT_EXIST;
@@ -767,10 +766,10 @@ public class IProtoClientTest extends BaseTest {
 
   private static Stream<Arguments> dataForTestEvalError() {
     return Stream.of(
-        Arguments.of("return echo", IPROTO_ERR_INVALID_MSGPACK),
-        Arguments.of("return error('lua error')", IPROTO_ERR_INVALID_MSGPACK),
-        Arguments.of("error('lua error')", IPROTO_ERR_INVALID_MSGPACK),
-        Arguments.of("return 'zero' / 0", IPROTO_ERR_INVALID_MSGPACK),
+        Arguments.of("return echo", IPROTO_ERR_PROC_LUA),
+        Arguments.of("return error('lua error')", IPROTO_ERR_PROC_LUA),
+        Arguments.of("error('lua error')", IPROTO_ERR_PROC_LUA),
+        Arguments.of("return 'zero' / 0", IPROTO_ERR_PROC_LUA),
         Arguments.of("return box.error({reason = 'box.error'})", IPROTO_ERR_UNKNOWN),
         Arguments.of("return box.error({reason = 'box.error', code = 32})", IPROTO_ERR_PROC_LUA));
   }
@@ -816,7 +815,7 @@ public class IProtoClientTest extends BaseTest {
                 Arrays.asList("ClientError", "/tmp/init.lua", "fail", 0L, 0L))),
         Arguments.of(
             "wrong_ret",
-            IPROTO_ERR_INVALID_MSGPACK,
+            IPROTO_ERR_PROC_LUA,
             Collections.singletonList(
                 Arrays.asList(
                     "LuajitError",
