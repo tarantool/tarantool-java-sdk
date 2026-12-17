@@ -50,6 +50,7 @@
   from starting immediately upon launch
 - Fixed a bug where the connectTimeout and reconnectAfter parameters
   were not passed to PoolEntry.
+- Fixed `IPROTO_ERR_INVALID_MSGPACK` value from `0x20` to `0x14`.
 
 ### Core
 
