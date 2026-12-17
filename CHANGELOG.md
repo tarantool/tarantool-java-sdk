@@ -43,6 +43,8 @@
   statements by statementId and clear them from the local cache.
 - Added support for prepare requests in the `TarantoolBoxClient` client to allocate prepared
   statements.
+- Added support `execute` requests in high-level `TarantoolBoxClient` client for SQL statements
+  execution
 
 ### Bug fixes
 
