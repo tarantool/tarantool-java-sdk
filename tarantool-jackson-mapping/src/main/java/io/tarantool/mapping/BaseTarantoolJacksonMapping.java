@@ -20,6 +20,8 @@ import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_DATA;
 import static io.tarantool.core.protocol.requests.IProtoConstant.IPROTO_EVENT_DATA;
 import io.tarantool.core.protocol.ByteBodyValueWrapper;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.mapping.sql.BaseExecuteResult;
+import io.tarantool.mapping.sql.ExecuteResult;
 
 public class BaseTarantoolJacksonMapping {
 
@@ -62,6 +64,8 @@ public class BaseTarantoolJacksonMapping {
           .registerModule(ErrorExtensionModule.INSTANCE)
           .registerModule(TupleExtensionModule.INSTANCE)
           .registerModule(UniversalExtensionModule.INSTANCE);
+  public static final TypeReference<List<List<?>>> RAW_LIST_LIST =
+      new TypeReference<List<List<?>>>() {};
 
   public static Object readData(IProtoResponse response) {
     return readValue(response.getByteBodyValue(IPROTO_DATA));
@@ -126,6 +130,26 @@ public class BaseTarantoolJacksonMapping {
 
   public static <T> T readData(IProtoResponse response, JavaType entity) {
     return readValue(response.getByteBodyValue(IPROTO_DATA), entity);
+  }
+
+  /**
+   * Reads a response to an {@code execute} request: {@code IPROTO_DATA} is mapped to the given
+   * type, while column metadata and execution statistics are parsed from the response body.
+   *
+   * @param response response to the {@code execute} request
+   * @param entity type of the whole result set (the value of {@code IPROTO_DATA})
+   * @param <T> type of the result set
+   * @return result of the execution; its data is empty if the response has no {@code IPROTO_DATA}
+   * @throws JacksonMappingException if the response cannot be parsed
+   */
+  public static <T> ExecuteResult<T> readExecute(IProtoResponse response, JavaType entity) {
+    try {
+      final T data =
+          response.getByteBodyValue(IPROTO_DATA) != null ? readData(response, entity) : null;
+      return BaseExecuteResult.of(data, response.getBody());
+    } catch (Exception e) {
+      throw new JacksonMappingException(e);
+    }
   }
 
   public static <T> T readValue(ByteBodyValueWrapper byteBodyValueWrapper, JavaType entity) {

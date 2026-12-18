@@ -6,11 +6,15 @@
 package io.tarantool.client.factory;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JavaType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
@@ -22,14 +26,19 @@ import io.tarantool.client.Options;
 import io.tarantool.client.TarantoolVersion;
 import io.tarantool.client.box.TarantoolBoxClient;
 import io.tarantool.client.box.TarantoolBoxSpace;
+import io.tarantool.client.box.bind.BindParameters;
 import io.tarantool.client.box.options.OptionsWithIndex;
+import io.tarantool.core.IProtoClient;
 import io.tarantool.core.ManagedResource;
 import io.tarantool.core.WatcherOptions;
 import io.tarantool.core.exceptions.ClientException;
 import io.tarantool.core.protocol.Handlers;
 import io.tarantool.core.protocol.IProtoRequestOpts;
 import io.tarantool.core.protocol.IProtoResponse;
+import io.tarantool.mapping.BaseTarantoolJacksonMapping;
+import io.tarantool.mapping.TarantoolJacksonMappingWithTargetClass;
 import io.tarantool.mapping.sql.BasePreparedStatementInfo;
+import io.tarantool.mapping.sql.ExecuteResult;
 import io.tarantool.mapping.sql.PreparedStatementInfo;
 import io.tarantool.pool.HeartbeatOpts;
 import io.tarantool.pool.InstanceConnectionGroup;
@@ -66,6 +75,9 @@ import io.tarantool.schema.TarantoolSchemaFetcher;
  * @see HeartbeatOpts
  */
 final class TarantoolBoxClientImpl extends TarantoolClientImpl implements TarantoolBoxClient {
+
+  private static final byte[] EMPTY_LIST =
+      BaseTarantoolJacksonMapping.toValue(Collections.emptyList());
 
   /**
    * An object that fetches a new information about a schema only if version of schema is changed.
@@ -228,5 +240,101 @@ final class TarantoolBoxClientImpl extends TarantoolClientImpl implements Tarant
                 throw new MessagePackException(e);
               }
             });
+  }
+
+  @Override
+  public <T> CompletableFuture<ExecuteResult<List<T>>> execute(
+      String statementText, BindParameters parameters, Options options, Class<T> entity) {
+    Objects.requireNonNull(entity, "entity must not be null!");
+    return executeInternal(
+        statementText,
+        parameters,
+        options,
+        TarantoolJacksonMappingWithTargetClass.wrapIntoList(entity));
+  }
+
+  @Override
+  public <T> CompletableFuture<ExecuteResult<T>> execute(
+      String statementText, BindParameters parameters, Options options, TypeReference<T> entity) {
+    Objects.requireNonNull(entity, "entity must not be null!");
+    return executeInternal(
+        statementText,
+        parameters,
+        options,
+        BaseTarantoolJacksonMapping.typeFactory.constructType(entity));
+  }
+
+  @Override
+  public <T> CompletableFuture<ExecuteResult<List<T>>> execute(
+      Long statementId, BindParameters parameters, Options options, Class<T> entity) {
+    Objects.requireNonNull(entity, "entity must not be null!");
+    return executeInternal(
+        statementId,
+        parameters,
+        options,
+        TarantoolJacksonMappingWithTargetClass.wrapIntoList(entity));
+  }
+
+  @Override
+  public <T> CompletableFuture<ExecuteResult<T>> execute(
+      Long statementId, BindParameters parameters, Options options, TypeReference<T> entity) {
+    Objects.requireNonNull(entity, "entity must not be null!");
+    return executeInternal(
+        statementId,
+        parameters,
+        options,
+        BaseTarantoolJacksonMapping.typeFactory.constructType(entity));
+  }
+
+  private <T> CompletableFuture<ExecuteResult<T>> executeInternal(
+      String statementText, BindParameters parameters, Options options, JavaType resultType) {
+    Objects.requireNonNull(statementText, "statementText must not be null!");
+    return executeInternal(
+        (client, requestOpts) ->
+            client.execute(
+                statementText,
+                BaseTarantoolJacksonMapping.toValue(parameters),
+                // now Tarantool doesn't use SQL transaction options. Now it is always empty
+                EMPTY_LIST,
+                requestOpts),
+        parameters,
+        options,
+        resultType);
+  }
+
+  private <T> CompletableFuture<ExecuteResult<T>> executeInternal(
+      Long statementId, BindParameters parameters, Options options, JavaType resultType) {
+    Objects.requireNonNull(statementId, "statementId must not be null!");
+    return executeInternal(
+        (client, requestOpts) ->
+            client.execute(
+                statementId,
+                BaseTarantoolJacksonMapping.toValue(parameters),
+                // now Tarantool doesn't use SQL transaction options. Now it is always empty
+                EMPTY_LIST,
+                requestOpts),
+        parameters,
+        options,
+        resultType);
+  }
+
+  private <T> CompletableFuture<ExecuteResult<T>> executeInternal(
+      BiFunction<IProtoClient, IProtoRequestOpts, CompletableFuture<IProtoResponse>> request,
+      BindParameters parameters,
+      Options options,
+      JavaType resultType) {
+    Objects.requireNonNull(parameters, "parameters must not be null!");
+    Objects.requireNonNull(options, "options must not be null!");
+
+    return balancer
+        .getNext()
+        .thenCompose(
+            client ->
+                request.apply(
+                    client,
+                    IProtoRequestOpts.empty()
+                        .withRequestTimeout(options.getTimeout())
+                        .withStreamId(options.getStreamId())))
+        .thenApply(response -> BaseTarantoolJacksonMapping.readExecute(response, resultType));
   }
 }

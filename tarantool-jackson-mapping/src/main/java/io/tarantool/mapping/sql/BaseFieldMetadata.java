@@ -128,6 +128,28 @@ public class BaseFieldMetadata implements FieldMetadata {
     return Objects.hash(name, type, collation, isNullable, isAutoIncrement, span);
   }
 
+  @Override
+  public String toString() {
+    return "BaseFieldMetadata{"
+        + "name='"
+        + name
+        + '\''
+        + ", type='"
+        + type
+        + '\''
+        + ", collation='"
+        + collation
+        + '\''
+        + ", isNullable="
+        + isNullable
+        + ", isAutoIncrement="
+        + isAutoIncrement
+        + ", span='"
+        + span
+        + '\''
+        + '}';
+  }
+
   private static String parseRequiredString(Value value, String name) {
     if (value == null || value.isNilValue()) {
       throw new MessagePackException(
