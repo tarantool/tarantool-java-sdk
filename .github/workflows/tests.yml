@@ -1,5 +1,8 @@
 name: Tests
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -24,9 +27,9 @@ on:
   workflow_dispatch:
 
 env:
-#  Переменная, указывающая testcontainers в какой репозитории искать образы
+  #  Переменная, указывающая testcontainers в какой репозитории искать образы
   TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: "registry.ps.tarantool.io/"
-#  Переменная, используемая в тестах в качестве префикса к названию образа. Переопределяется локально, если необходимо
+  #  Переменная, используемая в тестах в качестве префикса к названию образа. Переопределяется локально, если необходимо
   TARANTOOL_REGISTRY: "registry.ps.tarantool.io/"
 
 jobs:
@@ -61,6 +64,29 @@ jobs:
 
       - name: Print system images
         run: docker images
+
+      - name: Generate JaCoCo aggregate report
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          find . -name "jacoco-unit.exec" -exec sh -c 'cp "$1" "$(dirname "$1")/jacoco.exec"' _ {} \;
+          ./mvnw -B org.jacoco:jacoco-maven-plugin:report-aggregate -pl jacoco-coverage-aggregate-report
+
+      - name: Generate JaCoCo Badges
+        id: jacoco
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: cicirello/jacoco-badge-generator@v2
+        with:
+          jacoco-csv-file: jacoco-coverage-aggregate-report/target/site/jacoco-aggregate/jacoco.csv
+          generate-branches-badge: true
+
+      - name: Commit Coverage Badges
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          git config --global user.name 'github-actions'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/badges/*.svg
+          git diff --staged --quiet || git commit -m "docs: update JaCoCo coverage badges [skip ci]"
+          git push
 
       #- name: Upload jacoco exec results
       #  uses: actions/upload-artifact@v2
