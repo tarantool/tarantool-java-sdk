@@ -1,4 +1,6 @@
 [![Tests](https://github.com/tarantool/tarantool-java-sdk/actions/workflows/tests.yml/badge.svg)](https://github.com/tarantool/tarantool-java-sdk/actions/workflows/tests.yml)
+[![Coverage](.github/badges/jacoco.svg)](https://github.com/tarantool/tarantool-java-sdk/actions/workflows/tests.yml)
+[![Branches](.github/badges/branches.svg)](https://github.com/tarantool/tarantool-java-sdk/actions/workflows/tests.yml)
 
 # Tarantool Java SDK
 
